@@ -26,12 +26,13 @@ use concat_core::frame::Frame;
 use concat_core::shader::RevealMap;
 use concat_media::SparseStill;
 
+use crate::title_style::title_style;
 use concat_doc::model::{
     Color, Content, Item, ItemId, LineHead, Model, ShapeKind, ShapeStyle, StrokeAlign, StrokeDash,
-    TextAlign, Title,
+    Title,
 };
 use concat_export::{ClipKind, ExportClip};
-use concat_text::{Align, Figure, Fonts, TitleRun, TitleStyle, WordRect};
+use concat_text::{Figure, Fonts, WordRect};
 
 use crate::dirs::AppDirs;
 
@@ -303,7 +304,8 @@ impl Titles {
         let missing = {
             let live = self.live.lock().unwrap_or_else(|e| e.into_inner());
             let mut seen = HashSet::new();
-            keys_of(project, width, height)
+            let placed = placed(project);
+            keys_of(project, &placed, width, height)
                 .into_iter()
                 .flatten()
                 .filter(|(key, _)| seen.insert(*key) && !live.has(*key))
@@ -319,7 +321,8 @@ impl Titles {
     /// Paints in memory every title on the timeline not painted there yet,
     /// on every core: the work [`Titles::ready_live`] leaves.
     pub fn paint_live_all(&self, project: &Model, width: u32, height: u32) {
-        let keys = keys_of(project, width, height);
+        let placements = placed(project);
+        let keys = keys_of(project, &placements, width, height);
         self.paint_ahead(project, width, height, true, &keys, &|| false);
         // One alone is left to the pass by paint_ahead; paint it here.
         for (key, painting) in keys.into_iter().flatten() {
@@ -349,7 +352,8 @@ impl Titles {
         if live {
             self.live.lock().unwrap_or_else(|e| e.into_inner()).begin();
         }
-        let keys = keys_of(project, width, height);
+        let placements = placed(project);
+        let keys = keys_of(project, &placements, width, height);
         if paint {
             self.paint_ahead(project, width, height, live, &keys, &stopped);
         }
@@ -358,13 +362,11 @@ impl Titles {
         }
         let mut out = Vec::new();
         let mut complete = true;
-        for (placed, key) in placed(project).into_iter().zip(keys) {
-            let Placed {
-                id,
-                item: clip,
-                index,
-                visible,
-            } = placed;
+        for (placed, key) in placements.iter().zip(keys) {
+            let id = placed.id;
+            let clip = placed.item.as_ref();
+            let index = placed.index;
+            let visible = placed.visible;
             let Some((key, painting)) = key else {
                 continue;
             };
@@ -383,7 +385,9 @@ impl Titles {
                     // this clip stands in until it is, so an edit to every
                     // caption at once leaves them showing, not gone.
                     let shown = self.shown.lock().unwrap_or_else(|e| e.into_inner());
-                    match shown.get(&id).copied().filter(|last| held.has(*last)) {
+                    match shown.get(&id).copied().filter(|last| {
+                        held.has(*last) && matches!(placed.item, std::borrow::Cow::Borrowed(_))
+                    }) {
                         Some(last) => last,
                         None => continue,
                     }
@@ -763,9 +767,14 @@ impl Titles {
 /// Each clip's key and painting, in the timeline's order - `None` for a
 /// clip that is neither a title nor a shape - so a pass names each once.
 /// A clip with no style of its own is painted in `plain`.
-fn keys_of(project: &Model, width: u32, height: u32) -> Vec<Option<(u64, Painting<'_>)>> {
-    placed(project)
-        .into_iter()
+fn keys_of<'a>(
+    project: &Model,
+    placed: &'a [Placed<'_>],
+    width: u32,
+    height: u32,
+) -> Vec<Option<(u64, Painting<'a>)>> {
+    placed
+        .iter()
         .map(|placed| {
             let painting = match &placed.item.content {
                 Content::Title(title) => Painting::Title(title),
@@ -780,7 +789,7 @@ fn keys_of(project: &Model, width: u32, height: u32) -> Vec<Option<(u64, Paintin
 /// An item of the sequence showing, where it is drawn.
 struct Placed<'a> {
     id: ItemId,
-    item: &'a Item,
+    item: std::borrow::Cow<'a, Item>,
     /// Its lane's place in the stack, from the bottom.
     index: usize,
     /// Whether its lane's pictures are drawn.
@@ -798,12 +807,33 @@ fn placed(model: &Model) -> Vec<Placed<'_>> {
         let visible = model.lanes.get(lane_id).is_none_or(|lane| lane.visible);
         for (id, _, _) in model.items.index().on_lane(lane_id) {
             if let Some(item) = model.items.get(id) {
-                out.push(Placed {
-                    id,
-                    item: item.as_ref(),
-                    index,
-                    visible,
-                });
+                if let Content::Title(title) = &item.content
+                    && title.karaoke.as_ref().is_some_and(|k| k.enabled)
+                    && !title.words.is_empty()
+                    && concat_doc::captions::supports_karaoke(item)
+                {
+                    let offset = item.offset - concat_doc::Tick::ZERO;
+                    for (from, to, title) in concat_doc::captions::states(title, offset, item.len) {
+                        let mut slice = item.as_ref().clone();
+                        slice.start = item.start + (from - offset);
+                        slice.len = (to - from).to_len().expect("positive state interval");
+                        slice.offset = concat_doc::Tick::ZERO + from;
+                        slice.content = Content::Title(title);
+                        out.push(Placed {
+                            id,
+                            item: std::borrow::Cow::Owned(slice),
+                            index,
+                            visible,
+                        });
+                    }
+                } else {
+                    out.push(Placed {
+                        id,
+                        item: std::borrow::Cow::Borrowed(item.as_ref()),
+                        index,
+                        visible,
+                    });
+                }
             }
         }
     }
@@ -1011,53 +1041,6 @@ fn reveal_of(words: &[WordRect], width: u32, height: u32) -> Arc<RevealMap> {
 /// opaque.
 fn hex(color: Color) -> String {
     concat_export::rgba::to_hex([color.r, color.g, color.b, color.a])
-}
-
-/// The document's title, field for field, in the painter's terms.
-fn title_style(style: &Title) -> TitleStyle {
-    // The words in their case, and the runs moved onto the characters
-    // their own became in it.
-    let (content, runs) = style.display();
-    TitleStyle {
-        content,
-        font_family: style.font_family.clone(),
-        font_size: style.font_size,
-        font_weight: style.font_weight,
-        italic: style.italic,
-        underline: style.underline,
-        strikethrough: style.strikethrough,
-        color: hex(style.color),
-        align: match style.align {
-            TextAlign::Left => Align::Left,
-            TextAlign::Center | TextAlign::Unknown(_) => Align::Center,
-            TextAlign::Right => Align::Right,
-        },
-        stroke_width: style.stroke_width,
-        stroke_color: hex(style.stroke_color),
-        shadow: style.shadow,
-        background: style.plate.map(hex).unwrap_or_default(),
-        background_radius: style.plate_radius,
-        background_padding_x: style.plate_padding_x,
-        background_padding_y: style.plate_padding_y,
-        line_height: style.line_height,
-        max_width: style.max_width,
-        max_height: style.max_height,
-        tracking: style.tracking,
-        runs: runs
-            .into_iter()
-            .map(|run| TitleRun {
-                start: run.start as usize,
-                end: run.end as usize,
-                color: run.color.map(hex),
-                font_weight: run.font_weight,
-                italic: run.italic,
-                underline: run.underline,
-                strikethrough: run.strikethrough,
-                font_scale: run.font_scale,
-                stroke_color: run.stroke_color.map(hex),
-            })
-            .collect(),
-    }
 }
 
 /// The document's shape, in the painter's terms: the box resolved, a

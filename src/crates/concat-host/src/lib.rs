@@ -87,3 +87,5 @@ pub fn scheduler() -> &'static std::sync::Arc<concat_media::Prefetcher> {
         ))
     })
 }
+
+mod title_style;

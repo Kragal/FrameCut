@@ -827,6 +827,12 @@ pub struct TextStyle {
     pub background_radius: f64,
     /// Words with a look of their own.
     pub runs: Vec<TextRun>,
+    /// Optional word alignment, absent in old projects and requests.
+    #[serde(default)]
+    pub word_timings: Vec<CaptionWordTiming>,
+    /// Optional karaoke appearance.
+    #[serde(default)]
+    pub karaoke: Option<CaptionKaraoke>,
 }
 
 impl Default for TextStyle {
@@ -888,6 +894,23 @@ impl TextStyle {
             background_padding_x: title.plate_padding_x,
             background_padding_y: title.plate_padding_y,
             background_radius: title.plate_radius,
+            word_timings: title
+                .words
+                .iter()
+                .map(|w| CaptionWordTiming {
+                    from: w.from,
+                    to: w.to,
+                    start: w.start.map(|t| t.display_seconds()),
+                    end: w.end.map(|t| t.display_seconds()),
+                    acoustic: w.acoustic,
+                })
+                .collect(),
+            karaoke: title.karaoke.as_ref().map(|k| CaptionKaraoke {
+                enabled: k.enabled,
+                active: hex(k.active),
+                normal: hex(k.normal),
+                visible_words: k.visible_words,
+            }),
             runs: title
                 .runs
                 .iter()
@@ -955,8 +978,72 @@ impl TextStyle {
             plate_padding_y: self.background_padding_y,
             plate_radius: self.background_radius,
             runs,
+            words: self
+                .word_timings
+                .iter()
+                .map(|w| {
+                    let convert = |t: Option<f64>| -> Result<Option<concat_doc::TickDur>, String> {
+                        t.map(|t| {
+                            concat_doc::Tick::from_display_seconds(t)
+                                .map(|t| t - concat_doc::Tick::ZERO)
+                                .ok_or_else(|| "Invalid word timestamp".to_owned())
+                        })
+                        .transpose()
+                    };
+                    Ok(concat_doc::captions::WordTiming {
+                        from: w.from,
+                        to: w.to,
+                        start: convert(w.start)?,
+                        end: convert(w.end)?,
+                        acoustic: w.acoustic,
+                    })
+                })
+                .collect::<Result<Vec<_>, String>>()?,
+            karaoke: self
+                .karaoke
+                .as_ref()
+                .map(|k| {
+                    Ok::<_, String>(concat_doc::captions::Karaoke {
+                        enabled: k.enabled,
+                        active: colour(&k.active)?,
+                        normal: colour(&k.normal)?,
+                        visible_words: k.visible_words,
+                    })
+                })
+                .transpose()?,
         })
     }
+}
+
+/// Audio-derived or manually corrected word timing in local seconds.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptionWordTiming {
+    /// Unicode scalar range start.
+    pub from: u32,
+    /// Exclusive range end.
+    pub to: u32,
+    /// None means unaligned.
+    pub start: Option<f64>,
+    /// Exclusive end, or None.
+    pub end: Option<f64>,
+    /// Unmodified recognizer timing.
+    pub acoustic: bool,
+}
+/// Karaoke appearance independent of the alignment source.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptionKaraoke {
+    /// Effect enabled.
+    pub enabled: bool,
+    /// Active fill, hex RGB(A).
+    pub active: String,
+    /// Inactive fill, hex RGB(A).
+    pub normal: String,
+    /// Zero shows the whole phrase.
+    pub visible_words: u32,
 }
 
 /// Which figure a shape draws.
@@ -2500,6 +2587,7 @@ pub fn to_doc(model: &Model, command: &Command) -> Result<doc::Command, String> 
                 .iter()
                 .map(|cue| {
                     Ok(doc::Cue {
+                        word_timings: Vec::new(),
                         start: floored(cue.start, "a cue's start")?,
                         len: length(cue.duration, "a cue's duration")?,
                         words: cue.text.clone(),

@@ -27,6 +27,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::num::NonZeroU32;
 
+use crate::captions::{Karaoke, WordTiming};
 use crate::id::TypedId;
 use crate::model::{
     Animated, Background, BeatMarks, Blend, BrushTool, CaptionLook, Color, ColorRange, ColorSpace,
@@ -1101,6 +1102,13 @@ part!(Cutout { mode, subject, feather, strokes = Vec::new() });
 part!(MediaCut { media, take = Take::Whole, stream = None, time = TimeMap::default(), enhanced = None });
 part!(Nest { sequence, time = TimeMap::default() });
 part!(Frame { width, height, rate, canvas = Color::BLACK, color = ColorSpace::Sdr });
+part!(WordTiming { from, to, start = None, end = None, acoustic = false });
+part!(Karaoke {
+    enabled,
+    active,
+    normal,
+    visible_words
+});
 part!(TextRun {
     start,
     end,
@@ -1129,7 +1137,7 @@ over!(Picture = Picture::default();
 over!(Title = Title::default();
     content, font_family, font_size, font_weight, italic, underline, strikethrough, color,
     opacity, align, case, line_height, tracking, max_width, max_height, stroke_color,
-    stroke_width, shadow, plate, plate_padding_x, plate_padding_y, plate_radius, runs);
+    stroke_width, shadow, plate, plate_padding_x, plate_padding_y, plate_radius, runs, words, karaoke);
 over!(ShapeStyle = ShapeStyle::default();
     kind, width, height, corner_radius, sides, points, inner_radius, fill, gradient, stroke,
     stroke_width, stroke_align, dash, trim_start, trim_end, start_head, end_head, shadow);
@@ -1536,10 +1544,13 @@ impl Form for Lane {
         // The words are each caption's; a look that has some is a look
         // written wrong, and the words are no caption's.
         if let Some(look) = &mut lane.captions
-            && (!look.title.content.is_empty() || !look.title.runs.is_empty())
+            && (!look.title.content.is_empty()
+                || !look.title.runs.is_empty()
+                || !look.title.words.is_empty())
         {
             look.title.content.clear();
             look.title.runs.clear();
+            look.title.words.clear();
             cx.note("its caption look had words of its own, which were taken out");
         }
         Ok(lane)

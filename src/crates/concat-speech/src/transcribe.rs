@@ -844,10 +844,17 @@ pub struct TranscriberStatus {
     pub models: Vec<ModelStatus>,
 }
 
+pub use crate::alignment::Word;
+use crate::alignment::aligned_words;
+
 /// One caption, in seconds relative to the transcribed window's start.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Segment {
+    /// Audio-derived word timing. Empty for legacy worker responses or uncertain
+    /// correspondence after text cleanup; the editor must not invent alignment.
+    #[serde(default)]
+    pub words: Vec<Word>,
     /// Seconds from the window's start.
     pub start: f64,
     /// Seconds from the window's start.
@@ -1225,6 +1232,7 @@ impl Transcriber {
         let mut params = FullParams::new(strategy);
         params.set_n_threads(threads as i32);
         params.set_language(Some(language));
+        params.set_token_timestamps(true);
         params.set_print_special(false);
         params.set_print_progress(false);
         params.set_print_realtime(false);
@@ -1302,7 +1310,35 @@ impl Transcriber {
             if recipe.prune {
                 text = unloop(&text);
             }
-            keep_segment(start, end, text)
+            let mut line = keep_segment(start, end, text)?;
+            let tokens: Vec<_> = (0..segment.n_tokens())
+                .filter_map(|i| {
+                    let token = segment.get_token(i)?;
+                    let data = token.token_data();
+                    if data.id >= eot {
+                        return None;
+                    }
+                    Some((
+                        token.to_bytes().ok()?.to_vec(),
+                        if data.t0 < 0 || data.t1 <= data.t0 {
+                            f64::NAN
+                        } else {
+                            reel.to_source(data.t0 as f64 / 100.0)
+                        },
+                        reel.to_source(data.t1 as f64 / 100.0),
+                    ))
+                })
+                .collect();
+            line.words = aligned_words(&line.text, &tokens)
+                .into_iter()
+                .filter(|word| word.start >= start && word.end <= end)
+                .collect();
+            // Partial correspondence would silently attach later times to earlier
+            // words. Leave the whole phrase unaligned if a boundary was pruned.
+            if line.words.len() != line.text.split_whitespace().count() {
+                line.words.clear();
+            }
+            Some(line)
         });
         let lines: Vec<Segment> = lines.collect();
         Ok(if recipe.prune {
@@ -1334,7 +1370,12 @@ fn keep_segment(start: f64, end: f64, text: String) -> Option<Segment> {
     if direction || !text.chars().any(char::is_alphanumeric) {
         return None;
     }
-    (end > start).then_some(Segment { start, end, text })
+    (end > start).then_some(Segment {
+        start,
+        end,
+        text,
+        words: Vec::new(),
+    })
 }
 
 /// Whisper's own lines for what is not speech: a window it gives better
@@ -1942,6 +1983,7 @@ mod tests {
     #[test]
     fn a_line_repeated_three_times_running_is_kept_once() {
         let line = |start: f64, text: &str| Segment {
+            words: Vec::new(),
             start,
             end: start + 1.0,
             text: text.to_owned(),

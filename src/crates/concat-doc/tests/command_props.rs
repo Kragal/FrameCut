@@ -241,6 +241,7 @@ fn command(m: &Model, op: &Op) -> Option<Command> {
         Op::Captions(at, n) => Command::PlaceCaptions {
             cues: (0..*n)
                 .map(|k| Cue {
+                    word_timings: Vec::new(),
                     start: q(at.saturating_add(k * 3)),
                     len: qlen(4),
                     words: format!("cue {k}"),

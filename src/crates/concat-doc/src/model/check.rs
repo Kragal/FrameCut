@@ -203,6 +203,8 @@ pub enum Rule {
     /// A caption lane's look holds words or runs of its own, which are
     /// each caption's.
     CaptionWords,
+    /// Invalid Unicode word range, ordering or local timestamp.
+    BadWordTiming,
     /// A sequence is open in two tabs.
     TabTwice,
     /// The document has sequences and none is showing.
@@ -617,7 +619,10 @@ pub(crate) fn lanes(cx: &mut Check<'_>) {
             // Its numbers are a title's, and where it sits an offset's.
             title(cx, any, &look.title);
             cx.number(any, "captions.offset_y", look.offset_y, Domain::Any);
-            if !look.title.content.is_empty() || !look.title.runs.is_empty() {
+            if !look.title.content.is_empty()
+                || !look.title.runs.is_empty()
+                || !look.title.words.is_empty()
+            {
                 cx.fault(any, Rule::CaptionWords);
             }
         }
@@ -1110,6 +1115,9 @@ fn link(cx: &mut Check<'_>, id: ItemId, item: &Item, to: ItemId, kind: &LinkKind
 }
 
 fn title(cx: &mut Check<'_>, id: AnyId, title: &Title) {
+    if !crate::captions::valid(title) {
+        cx.fault(id, Rule::BadWordTiming);
+    }
     cx.number(id, "title.font_size", title.font_size, Domain::Positive);
     cx.number(
         id,

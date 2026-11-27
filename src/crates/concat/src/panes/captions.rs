@@ -49,6 +49,12 @@ pub enum CaptionsMsg {
     Open,
     /// Correct one existing subtitle without invoking the transcriber.
     Edit(String, String, String, String),
+    /// Select one existing word.
+    WordSelected(i32),
+    /// Correct a word, with the phrase snapshot guarding stale events.
+    WordEdit(String, i32, String, String, String, String),
+    /// Enable and configure the first karaoke effect.
+    KaraokeStyle(String, bool, String, String, String),
     /// A clip's menu: the sheet on that clip's voice.
     OpenOnClip(String),
     Close,
@@ -145,6 +151,8 @@ pub struct CaptionsPane {
     timings: Timings,
     /// What the style picker's search holds.
     pub style_query: String,
+    /// Word selected in the caption editor.
+    pub word_index: usize,
 }
 
 impl CaptionsPane {
@@ -152,19 +160,77 @@ impl CaptionsPane {
     /// this runs the studio's copy of the pane is a blank it must not read.
     pub fn update(&mut self, msg: CaptionsMsg, studio: &mut Studio) {
         match msg {
+            CaptionsMsg::WordSelected(index) => self.word_index = index.max(0) as usize,
+            CaptionsMsg::WordEdit(id, index, expected, text, start, end) => {
+                let Some(clip) = studio.clip(&id) else {
+                    return;
+                };
+                let Some((start, end)) = parse_caption_times(&start, &end) else {
+                    studio.notify(&t("captions.invalidTimes"), true);
+                    return;
+                };
+                let at = doc_view::tick(start);
+                let end = doc_view::tick(end);
+                if at < clip.start || end > clip.start + clip.len {
+                    studio.notify(&t("captions.wordOutside"), true);
+                    return;
+                }
+                let start = at - clip.start + (clip.offset - concat_doc::Tick::ZERO);
+                let end = end - clip.start + (clip.offset - concat_doc::Tick::ZERO);
+                let Some(item) = doc_view::parse(&id) else {
+                    return;
+                };
+                studio.apply(Command::EditCaptionWord {
+                    item,
+                    index: index.max(0) as usize,
+                    expected,
+                    text,
+                    start,
+                    end,
+                });
+            }
+            CaptionsMsg::KaraokeStyle(id, enabled, active, normal, visible) => {
+                let Some(clip) = studio.clip(&id) else {
+                    return;
+                };
+                if enabled && !concat_doc::captions::supports_karaoke(clip) {
+                    studio.notify(&t("captions.staticKaraoke"), true);
+                    return;
+                }
+                let concat_doc::model::Content::Title(mut title) = clip.content.clone() else {
+                    return;
+                };
+                let Some((active, normal, visible_words)) = doc_view::parse_hex(&active)
+                    .zip(doc_view::parse_hex(&normal))
+                    .zip(visible.trim().parse::<u32>().ok().filter(|n| *n <= 100))
+                    .map(|((a, b), c)| (a, b, c))
+                else {
+                    studio.notify(&t("captions.invalidKaraoke"), true);
+                    return;
+                };
+                if title.words.is_empty() {
+                    title.words = concat_doc::captions::untimed(&title.content);
+                }
+                title.karaoke = Some(concat_doc::captions::Karaoke {
+                    enabled,
+                    active,
+                    normal,
+                    visible_words,
+                });
+                let Some(item) = doc_view::parse(&id) else {
+                    return;
+                };
+                studio.apply(Command::UpdateClip {
+                    item,
+                    patch: concat_doc::commands::ItemPatch {
+                        title: Some(title),
+                        ..Default::default()
+                    },
+                });
+            }
+
             CaptionsMsg::Edit(id, text, start, end) => {
-                let parsed = start
-                    .trim()
-                    .parse::<f64>()
-                    .ok()
-                    .zip(end.trim().parse::<f64>().ok());
-                let Some((start, end)) = parsed.filter(|(a, b)| {
-                    a.is_finite()
-                        && b.is_finite()
-                        && *a >= 0.0
-                        && *b > *a
-                        && *b < i64::MAX as f64 / concat_doc::TICKS_PER_SECOND as f64
-                }) else {
+                let Some((start, end)) = parse_caption_times(&start, &end) else {
                     studio.notify(&t("captions.invalidTimes"), true);
                     return;
                 };
@@ -279,6 +345,7 @@ impl CaptionsPane {
                             .into_iter()
                             .filter(|segment| !segment.text.trim().is_empty())
                             .map(|segment| Cue {
+                                word_timings: segment_word_timings(&segment, subject.speed),
                                 start: doc_view::tick(
                                     subject.start + segment.start / subject.speed,
                                 ),
@@ -546,6 +613,7 @@ impl CaptionsPane {
             .into_iter()
             .map(|(text, seconds)| {
                 let cue = Cue {
+                    word_timings: Vec::new(),
                     start: doc_view::tick(at),
                     len: doc_view::len(seconds),
                     words: text,
@@ -722,7 +790,79 @@ impl CaptionsPane {
                     None
                 }
             });
+        let words = editable
+            .map(|(_, title)| {
+                if title.words.is_empty() {
+                    concat_doc::captions::untimed(&title.content)
+                } else {
+                    title.words.clone()
+                }
+            })
+            .unwrap_or_default();
+        let word_index = self.word_index.min(words.len().saturating_sub(1));
+        let word_text = |word: &concat_doc::captions::WordTiming| -> String {
+            editable
+                .map(|(_, title)| {
+                    title
+                        .content
+                        .chars()
+                        .skip(word.from as usize)
+                        .take((word.to - word.from) as usize)
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let selected_word = words.get(word_index);
+        let timing = |at: Option<concat_doc::TickDur>| -> String {
+            at.zip(editable)
+                .map(|(at, (clip, _))| {
+                    format!(
+                        "{:.9}",
+                        doc_view::secs(clip.start + at - (clip.offset - concat_doc::Tick::ZERO))
+                    )
+                })
+                .unwrap_or_default()
+        };
+        let style = editable
+            .and_then(|(_, title)| title.karaoke.clone())
+            .unwrap_or_else(|| concat_doc::captions::Karaoke {
+                enabled: false,
+                ..Default::default()
+            });
+        let hex = |c: concat_doc::model::Color| format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b);
         CaptionsSheetData {
+            word_options: std::rc::Rc::new(slint::VecModel::from(
+                words
+                    .iter()
+                    .enumerate()
+                    .map(|(i, w)| slint::SharedString::from(format!("{}. {}", i + 1, word_text(w))))
+                    .collect::<Vec<_>>(),
+            ))
+            .into(),
+            word_index: word_index as i32,
+            word_text: selected_word.map(word_text).unwrap_or_default().into(),
+            word_start: timing(selected_word.and_then(|w| w.start)).into(),
+            word_end: timing(selected_word.and_then(|w| w.end)).into(),
+            word_source: selected_word
+                .map_or_else(
+                    || t("captions.noWordTiming"),
+                    |w| {
+                        if w.acoustic {
+                            t("captions.acousticWord")
+                        } else if w.start.is_some() {
+                            t("captions.manualWord")
+                        } else {
+                            t("captions.noWordTiming")
+                        }
+                    },
+                )
+                .into(),
+            karaoke_enabled: style.enabled,
+            karaoke_supported: editable
+                .is_none_or(|(clip, _)| concat_doc::captions::supports_karaoke(clip)),
+            active_color: hex(style.active).into(),
+            normal_color: hex(style.normal).into(),
+            visible_words: style.visible_words.to_string().into(),
             edit_id: editable
                 .map_or("", |_| selected.as_deref().unwrap_or(""))
                 .into(),
@@ -794,6 +934,56 @@ fn language_at(index: i32) -> Option<String> {
         .map(|(code, _)| (*code).to_owned())
 }
 
+fn parse_caption_times(start: &str, end: &str) -> Option<(f64, f64)> {
+    start
+        .trim()
+        .parse::<f64>()
+        .ok()
+        .zip(end.trim().parse::<f64>().ok())
+        .filter(|(a, b)| {
+            a.is_finite()
+                && b.is_finite()
+                && *a >= 0.0
+                && *b > *a
+                && *b < concat_doc::model::TICK_LIMIT as f64 / concat_doc::TICKS_PER_SECOND as f64
+        })
+}
+
+/// Convert measured source timestamps once into local integer content ticks.
+fn segment_word_timings(segment: &Segment, speed: f64) -> Vec<concat_doc::captions::WordTiming> {
+    let mut words = concat_doc::captions::untimed(&segment.text);
+    if words.len() != segment.words.len() {
+        return Vec::new();
+    }
+    for (word, measured) in words.iter_mut().zip(&segment.words) {
+        if segment
+            .text
+            .chars()
+            .skip(word.from as usize)
+            .take((word.to - word.from) as usize)
+            .collect::<String>()
+            != measured.text
+        {
+            return Vec::new();
+        }
+        word.start =
+            Some(doc_view::tick((measured.start - segment.start) / speed) - concat_doc::Tick::ZERO);
+        word.end =
+            Some(doc_view::tick((measured.end - segment.start) / speed) - concat_doc::Tick::ZERO);
+        word.acoustic = true;
+    }
+    let test = Title {
+        content: segment.text.clone(),
+        words: words.clone(),
+        ..Title::default()
+    };
+    if concat_doc::captions::valid(&test) {
+        words
+    } else {
+        Vec::new()
+    }
+}
+
 /// Imported cues keep the file's timing, including captions shorter than
 /// generated speech segments. The title command applies the engine's minimum
 /// clip duration where needed.
@@ -802,6 +992,7 @@ fn srt_commands(cues: Vec<srt::Cue>, look: (f64, f64), base: Option<&Title>) -> 
         .into_iter()
         .filter(|cue| !cue.text.trim().is_empty())
         .map(|cue| Cue {
+            word_timings: Vec::new(),
             start: cue.start,
             len: (cue.end - cue.start)
                 .to_len()

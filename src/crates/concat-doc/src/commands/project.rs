@@ -19,6 +19,7 @@ fn tidy_look(look: &CaptionLook) -> CaptionLook {
     let mut look = look.clone();
     look.title.content.clear();
     look.title.runs.clear();
+    look.title.words.clear();
     if !look.offset_y.is_finite() {
         look.offset_y = 0.0;
     }
@@ -181,7 +182,11 @@ impl Ed<'_> {
                 lane,
                 start,
                 len,
-                Content::Title(look.title_for(cue.words.clone(), Vec::new())),
+                Content::Title({
+                    let mut title = look.title_for(cue.words.clone(), Vec::new());
+                    title.words = cue.word_timings.clone();
+                    title
+                }),
             );
             item.name = first_line(&cue.words);
             item.picture.offset_y.value = look.offset_y;
@@ -217,7 +222,9 @@ impl Ed<'_> {
         for id in on {
             self.update(id, |item| {
                 if let Content::Title(title) = &item.content {
-                    let restyled = look.title_for(title.content.clone(), title.runs.clone());
+                    let mut restyled = look.title_for(title.content.clone(), title.runs.clone());
+                    restyled.words = title.words.clone();
+                    restyled.karaoke = title.karaoke.clone();
                     item.content = Content::Title(restyled);
                     item.picture.offset_y.value = look.offset_y;
                 }

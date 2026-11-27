@@ -64,6 +64,10 @@ pub struct Title {
     /// Stretches of the words with a look of their own, in order, apart
     /// and inside the words.
     pub runs: Vec<TextRun>,
+    /// Optional local word timing; absence keeps legacy subtitles valid.
+    pub words: Vec<crate::captions::WordTiming>,
+    /// Karaoke styling, independent of acoustic alignment.
+    pub karaoke: Option<crate::captions::Karaoke>,
 }
 
 impl Default for Title {
@@ -93,6 +97,8 @@ impl Default for Title {
             plate_padding_y: 0.018,
             plate_radius: 0.0135,
             runs: Vec::new(),
+            words: Vec::new(),
+            karaoke: None,
         }
     }
 }

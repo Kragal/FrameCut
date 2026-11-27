@@ -624,7 +624,9 @@ impl Weigh for Item {
         let content = match &self.content {
             Content::Media(cut) => cut.time.points().len() * 40,
             Content::Nest(nest) => nest.time.points().len() * 40,
-            Content::Title(title) => title.content.len() + title.runs.len() * 64,
+            Content::Title(title) => {
+                title.content.len() + title.runs.len() * 64 + title.words.len() * 64
+            }
             Content::Transition(effect) => effect_weight(effect),
             Content::Unknown { kind, raw } => kind.len() + raw.0.len(),
             Content::Shape(_) | Content::Layer | Content::SoundLayer => 0,

@@ -1429,6 +1429,7 @@ dependencies = [
 name = "concat-text"
 version = "0.2.13"
 dependencies = [
+ "concat-doc",
  "fontdb 0.23.0",
  "memmap2",
  "png 0.18.1",

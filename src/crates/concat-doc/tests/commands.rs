@@ -672,16 +672,19 @@ fn captions_go_on_a_caption_lane_in_its_look() {
     look.offset_y = 0.3;
     let cues = vec![
         Cue {
+            word_timings: Vec::new(),
             start: secs(2.0),
             len: len(1.0),
             words: "second".into(),
         },
         Cue {
+            word_timings: Vec::new(),
             start: secs(0.0),
             len: len(5.0),
             words: "first".into(),
         },
         Cue {
+            word_timings: Vec::new(),
             start: secs(4.0),
             len: len(1.0),
             words: "  ".into(),
@@ -2350,11 +2353,13 @@ fn caption_edit_is_atomic_preserves_identity_look_and_neighbours() {
         Command::PlaceCaptions {
             cues: vec![
                 Cue {
+                    word_timings: Vec::new(),
                     start: secs(1.0),
                     len: len(2.0),
                     words: "First".into(),
                 },
                 Cue {
+                    word_timings: Vec::new(),
                     start: secs(5.0),
                     len: len(2.0),
                     words: "Second".into(),
@@ -2502,4 +2507,68 @@ fn caption_edit_supports_legacy_titles_and_project_roundtrip() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn word_edit_roundtrips_and_is_one_undo_step() {
+    let mut h = project();
+    let id: ItemId = created(&exec(
+        &mut h,
+        Command::AddTextClip {
+            start: secs(2.0),
+            len: Some(len(4.0)),
+            lane: None,
+            above: false,
+            offset_y: None,
+            title: Some(Title {
+                content: "Hola mundo".into(),
+                karaoke: Some(Default::default()),
+                ..Default::default()
+            }),
+        },
+    ));
+    exec(
+        &mut h,
+        Command::EditCaptionWord {
+            item: id,
+            index: 1,
+            expected: "Hola mundo".into(),
+            text: "世界".into(),
+            start: dur(1.0),
+            end: dur(2.0),
+        },
+    );
+    let saved = concat_doc::file::write(h.current());
+    let loaded = concat_doc::file::read(saved.as_bytes()).unwrap();
+    assert!(loaded.notes.is_empty());
+    assert_eq!(loaded.document.items.get(id), m(&h).items.get(id));
+    let before = m(&h).clone();
+    assert!(
+        try_exec(
+            &mut h,
+            Command::EditCaptionWord {
+                item: id,
+                index: 1,
+                expected: "Hola mundo".into(),
+                text: "stale".into(),
+                start: dur(1.0),
+                end: dur(2.0)
+            }
+        )
+        .is_err()
+    );
+    assert_eq!(m(&h), &before);
+    let lane = item(&h, id).lane;
+    exec(
+        &mut h,
+        Command::SetCaptionLook {
+            lane,
+            look: Some(CaptionLook::default()),
+        },
+    );
+    let Content::Title(title) = item(&h, id).content else {
+        panic!()
+    };
+    assert_eq!(title.words[1].start, Some(dur(1.0)));
+    assert!(title.karaoke.is_some());
 }

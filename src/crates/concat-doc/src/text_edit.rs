@@ -33,6 +33,11 @@ pub fn tidy_runs(mut runs: Vec<TextRun>, words: &str) -> Vec<TextRun> {
 /// their style - unless the caret, a character into the new words, says
 /// they were put down in front of it instead.
 pub fn set_words(text: &mut Title, words: String, caret: Option<usize>) {
+    // A whole-phrase correction has no acoustic correspondence. The dedicated
+    // word command below retains neighbouring timings instead.
+    if text.content != words {
+        text.words.clear();
+    }
     let old: Vec<char> = text.content.chars().collect();
     let new: Vec<char> = words.chars().collect();
     let head = old.iter().zip(&new).take_while(|(a, b)| a == b).count();

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
 
-import { LineEdit } from "std-widgets.slint";
+import { LineEdit, CheckBox } from "std-widgets.slint";
 import { ResizeBox } from "../primitives/resize-box.slint";
 import { I18n } from "../i18n.slint";
 import { Theme } from "../theme/theme.slint";
@@ -26,6 +26,9 @@ export global CaptionStyles {
 
 // One command endpoint shared by the library and the narrow-window sheet.
 export global CaptionEditor {
+    callback pick-word(index: int);
+    callback edit-word(id: string, index: int, expected: string, text: string, start: string, end: string);
+    callback style(id: string, enabled: bool, active: string, normal: string, visible: string);
     callback apply(id: string, text: string, start: string, end: string);
 }
 
@@ -54,6 +57,17 @@ export global CaptionEditor {
 // narrow for the library beside the work, it is a sheet.
 
 export struct CaptionsSheetData {
+    word-options: [string],
+    word-index: int,
+    word-text: string,
+    word-start: string,
+    word-end: string,
+    word-source: string,
+    karaoke-enabled: bool,
+    karaoke-supported: bool,
+    active-color: string,
+    normal-color: string,
+    visible-words: string,
     edit-id: string,
     edit-text: string,
     edit-start: string,
@@ -155,6 +169,45 @@ component CaptionEditForm inherits VerticalLayout {
     }
 }
 
+component CaptionWordForm inherits VerticalLayout {
+    in property <CaptionsSheetData> data;
+    property <CaptionsSheetData> saved;
+    property <string> word;
+    property <string> start;
+    property <string> end;
+    property <bool> enabled;
+    property <string> active;
+    property <string> normal;
+    property <string> count;
+    changed data => {
+        if (root.saved.edit-id != root.data.edit-id || root.saved.edit-text != root.data.edit-text
+            || root.saved.word-index != root.data.word-index || root.saved.word-text != root.data.word-text
+            || root.saved.word-start != root.data.word-start || root.saved.word-end != root.data.word-end
+            || root.saved.active-color != root.data.active-color || root.saved.normal-color != root.data.normal-color
+            || root.saved.visible-words != root.data.visible-words || root.saved.karaoke-enabled != root.data.karaoke-enabled) { root.reset(); }
+    }
+    init => { root.reset(); }
+    function reset() {
+        root.saved = root.data;
+        root.word = root.data.word-text; root.start = root.data.word-start; root.end = root.data.word-end;
+        root.enabled = root.data.karaoke-enabled; root.active = root.data.active-color;
+        root.normal = root.data.normal-color; root.count = root.data.visible-words;
+    }
+    spacing: 8px;
+    if !root.data.karaoke-supported: Text { text: I18n.t("captions.staticKaraoke"); color: Theme.fg-muted; wrap: word-wrap; }
+    Select { options: root.data.word-options; current: root.data.word-index; changed(index) => { CaptionEditor.pick-word(index); } }
+    Text { text: root.data.word-source; color: Theme.fg-muted; wrap: word-wrap; }
+    LineEdit { text <=> root.word; }
+    DialogRow { label: I18n.t("captions.startSeconds"); LineEdit { text <=> root.start; } }
+    DialogRow { label: I18n.t("captions.endSeconds"); LineEdit { text <=> root.end; } }
+    Button { label: I18n.t("captions.applyWord"); clicked => { CaptionEditor.edit-word(root.data.edit-id, root.data.word-index, root.data.edit-text, root.word, root.start, root.end); } }
+    CheckBox { text: I18n.t("captions.enableKaraoke"); checked <=> root.enabled; }
+    DialogRow { label: I18n.t("captions.activeColor"); LineEdit { text <=> root.active; } }
+    DialogRow { label: I18n.t("captions.normalColor"); LineEdit { text <=> root.normal; } }
+    DialogRow { label: I18n.t("captions.visibleWords"); LineEdit { text <=> root.count; } }
+    Button { label: I18n.t("captions.applyKaraoke"); clicked => { CaptionEditor.style(root.data.edit-id, root.enabled, root.active, root.normal, root.count); } }
+}
+
 /// The sheet's body on its own: the Library's Text page shows it in place
 /// on a desk, and the phone's sheet wraps it in a Modal. One body, so the
 /// two never drift apart.
@@ -199,6 +252,10 @@ export component CaptionsForm inherits VerticalLayout {
             first: true;
             title: I18n.t("captions.editSelected");
             CaptionEditForm { data: root.data; }
+        }
+        if root.data.edit-id != "": DialogSection {
+            title: I18n.t("captions.wordKaraoke");
+            CaptionWordForm { data: root.data; }
         }
         // Where the words come from, first and in the same place whether
         // it is on or off: on, the clip and the transcriber are under its

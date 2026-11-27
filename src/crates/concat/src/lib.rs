@@ -1724,6 +1724,46 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
             state.font_query = text.to_string();
         }));
     app.global::<crate::ui::CaptionEditor>()
+        .on_pick_word(on_window!(|state, index: i32| {
+            state.handle(Msg::Captions(CaptionsMsg::WordSelected(index)));
+        }));
+    app.global::<crate::ui::CaptionEditor>()
+        .on_edit_word(on_window!(
+            |state,
+             id: SharedString,
+             index: i32,
+             expected: SharedString,
+             text: SharedString,
+             start: SharedString,
+             end: SharedString| {
+                state.handle(Msg::Captions(CaptionsMsg::WordEdit(
+                    id.to_string(),
+                    index,
+                    expected.to_string(),
+                    text.to_string(),
+                    start.to_string(),
+                    end.to_string(),
+                )));
+            }
+        ));
+    app.global::<crate::ui::CaptionEditor>()
+        .on_style(on_window!(
+            |state,
+             id: SharedString,
+             enabled: bool,
+             active: SharedString,
+             normal: SharedString,
+             visible: SharedString| {
+                state.handle(Msg::Captions(CaptionsMsg::KaraokeStyle(
+                    id.to_string(),
+                    enabled,
+                    active.to_string(),
+                    normal.to_string(),
+                    visible.to_string(),
+                )));
+            }
+        ));
+    app.global::<crate::ui::CaptionEditor>()
         .on_apply(on_window!(
             |state,
              id: SharedString,

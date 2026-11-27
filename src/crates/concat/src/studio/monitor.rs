@@ -75,8 +75,11 @@ impl Studio {
                 self.host.titles.ready_live(self.doc(), width, height)
             };
             for title in titles {
-                self.title_blocks
-                    .insert(title.clip_id.to_string(), (title.block, title.offset));
+                let at = f64::from(self.playhead);
+                if title.clip.start <= at && at < title.clip.start + title.clip.duration {
+                    self.title_blocks
+                        .insert(title.clip_id.to_string(), (title.block, title.offset));
+                }
                 if let Some(held) = title.held {
                     self.host
                         .monitor

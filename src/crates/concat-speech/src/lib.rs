@@ -110,3 +110,6 @@ pub(crate) fn fetch_model(
         },
     )
 }
+
+/// Audio-derived token alignment, shared by the transcriber and its regression tests.
+pub mod alignment;

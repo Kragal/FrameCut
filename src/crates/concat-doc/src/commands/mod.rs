@@ -55,9 +55,9 @@ use std::sync::Arc;
 use crate::document::{ChangeSet, Commit, Document, Draft, Origin, Rejected};
 use crate::id::{AnyId, MintError, RawId, TypedId, Writer};
 use crate::model::{
-    Background, BeatMarks, CaptionLook, Color, ColorRange, Cover, Crop, CutIn, Cutout, Ease,
-    Effect, Frame, Item, ItemId, LaneId, Mask, MaskId, Media, MediaId, Model, Motion, SequenceId,
-    ShapeStyle, Speed, SpeedPoint, Stabilize, Stroke, Title, Violation, VoiceMix,
+    Background, BeatMarks, CaptionLook, Color, ColorRange, Content, Cover, Crop, CutIn, Cutout,
+    Ease, Effect, Frame, Item, ItemId, LaneId, Mask, MaskId, Media, MediaId, Model, Motion,
+    SequenceId, ShapeStyle, Speed, SpeedPoint, Stabilize, Stroke, Title, Violation, VoiceMix,
 };
 use crate::table::TableError;
 use crate::time::{Tick, TickDur, TickLen};
@@ -192,6 +192,8 @@ pub enum Framing {
 /// One caption to place: `CaptionCue`.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Cue {
+    /// Optional measured per-word timing, local to this cue.
+    pub word_timings: Vec<crate::captions::WordTiming>,
     /// Where it starts on the timeline.
     pub start: Tick,
     /// How long it stays up.
@@ -646,6 +648,21 @@ pub enum Command {
         /// Absolute exclusive timeline end.
         end: Tick,
     },
+    /// Correct one word and its local content timestamps in one undo step.
+    EditCaptionWord {
+        /// Target caption.
+        item: ItemId,
+        /// Word index in the displayed phrase.
+        index: usize,
+        /// Full text when selected, to reject stale UI events.
+        expected: String,
+        /// Corrected word text.
+        text: String,
+        /// Local content start.
+        start: TickDur,
+        /// Local content end.
+        end: TickDur,
+    },
     /// `trimClip`: one edge dragged. The head moves the window with it;
     /// either edge stops at [`MIN_LEN`], at the ends of the source, and,
     /// without ripple, at the clips beside it and at zero.
@@ -973,6 +990,7 @@ impl Command {
             Command::SetClipVoice { .. } => "Isolate voice",
             Command::AddCutoutStroke { .. } => "Brush cutout",
             Command::MoveClips { .. } | Command::MoveClipsToNewTrack { .. } => "Move clips",
+            Command::EditCaptionWord { .. } => "Edit caption word",
             Command::EditCaption { .. } => "Edit caption",
             Command::TrimClip { .. } => "Trim clip",
             Command::SplitClips { .. } => "Split clip",
@@ -1339,6 +1357,34 @@ impl Ed<'_> {
                 start,
                 end,
             } => self.edit_caption(*item, text, *start, *end),
+            C::EditCaptionWord {
+                item,
+                index,
+                expected,
+                text,
+                start,
+                end,
+            } => {
+                let clip = self.item(*item)?;
+                let Content::Title(mut title) = clip.content.clone() else {
+                    return refuse("Select a subtitle.");
+                };
+                if &title.content != expected {
+                    return refuse("Caption changed; select the word again.");
+                }
+                if *end > (clip.start + clip.len - clip.start) + (clip.offset - Tick::ZERO) {
+                    return refuse("Word ends outside the caption.");
+                }
+                crate::captions::edit_word(&mut title, *index, text, *start, *end)
+                    .map_err(|why| CommandError::Refused(why.into()))?;
+                self.update_clip(
+                    *item,
+                    &ItemPatch {
+                        title: Some(title),
+                        ..ItemPatch::default()
+                    },
+                )
+            }
             C::TrimClip {
                 item,
                 edge,

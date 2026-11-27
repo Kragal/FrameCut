@@ -1,0 +1,399 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Concat contributors
+
+//! CPU-friendly, deterministic word timing. All intervals are half-open and
+//! relative to the title's content, in integer ticks. No fabricated alignment.
+use crate::model::{Color, TextRun, Title};
+use crate::{TickDur, TickLen};
+
+/// A word's Unicode scalar range and optional measured or manual timing.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WordTiming {
+    /// First Unicode scalar in the title.
+    pub from: u32,
+    /// Exclusive last scalar.
+    pub to: u32,
+    /// Local start; None means timing needs manual alignment.
+    pub start: Option<TickDur>,
+    /// Local exclusive end.
+    pub end: Option<TickDur>,
+    /// True only for unmodified speech-recognizer timestamps.
+    pub acoustic: bool,
+}
+
+/// The first karaoke effect, requiring no GPU-specific renderer.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Karaoke {
+    /// Whether the effect is on.
+    pub enabled: bool,
+    /// Active word fill.
+    pub active: Color,
+    /// Inactive word fill.
+    pub normal: Color,
+    /// Words per visible group; zero shows the complete phrase.
+    pub visible_words: u32,
+}
+
+impl Default for Karaoke {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            active: Color::rgb(255, 220, 0),
+            normal: Color::WHITE,
+            visible_words: 0,
+        }
+    }
+}
+
+/// Split into editable whitespace-delimited words, with no estimated times.
+/// Scripts without spaces remain a single unit that can be manually corrected.
+pub fn untimed(text: &str) -> Vec<WordTiming> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < chars.len() {
+        if chars[at].is_whitespace() {
+            at += 1;
+            continue;
+        }
+        let from = at;
+        while at < chars.len() && !chars[at].is_whitespace() {
+            at += 1;
+        }
+        out.push(WordTiming {
+            from: from as u32,
+            to: at as u32,
+            start: None,
+            end: None,
+            acoustic: false,
+        });
+    }
+    out
+}
+
+/// Validate persisted metadata, independently of a clip's trim window.
+pub fn valid(title: &Title) -> bool {
+    let chars = title.content.chars().count() as u32;
+    let mut after = 0;
+    let mut time = TickDur::ZERO;
+    for word in &title.words {
+        if word.from < after || word.from >= word.to || word.to > chars {
+            return false;
+        }
+        after = word.to;
+        match (word.start, word.end) {
+            (Some(start), Some(end))
+                if start >= time && end > start && end.get() <= crate::model::TICK_LIMIT =>
+            {
+                time = end;
+            }
+            (None, None) if !word.acoustic => {}
+            _ => return false,
+        }
+    }
+    title
+        .karaoke
+        .as_ref()
+        .is_none_or(|k| k.visible_words <= 100)
+}
+
+/// Index of the word actually active at this content time. Gaps are inactive.
+pub fn active_word(title: &Title, at: TickDur) -> Option<usize> {
+    title
+        .words
+        .iter()
+        .position(|w| w.start.zip(w.end).is_some_and(|(a, b)| a <= at && at < b))
+}
+
+/// Correct a word without destroying the rest of the phrase's alignment.
+pub fn edit_word(
+    title: &mut Title,
+    index: usize,
+    text: &str,
+    start: TickDur,
+    end: TickDur,
+) -> Result<(), &'static str> {
+    if text.trim().is_empty() || text.chars().any(char::is_whitespace) {
+        return Err("Enter one non-empty word (no spaces).");
+    }
+    let words = if title.words.is_empty() {
+        untimed(&title.content)
+    } else {
+        title.words.clone()
+    };
+    let Some(word) = words.get(index).cloned() else {
+        return Err("The selected word no longer exists.");
+    };
+    let old: Vec<char> = title.content.chars().collect();
+    let replacement: String = old[..word.from as usize]
+        .iter()
+        .chain(text.chars().collect::<Vec<_>>().iter())
+        .chain(old[word.to as usize..].iter())
+        .collect();
+    let mut next = title.clone();
+    crate::text_edit::set_words(&mut next, replacement, None);
+    next.words = words;
+    let delta = text.chars().count() as i64 - (word.to - word.from) as i64;
+    next.words[index].to = (i64::from(word.to) + delta) as u32;
+    next.words[index].start = Some(start);
+    next.words[index].end = Some(end);
+    next.words[index].acoustic = false;
+    for later in &mut next.words[index + 1..] {
+        later.from = (i64::from(later.from) + delta) as u32;
+        later.to = (i64::from(later.to) + delta) as u32;
+    }
+    if !valid(&next) {
+        return Err("Word times must be ordered, non-negative and must not overlap.");
+    }
+    *title = next;
+    Ok(())
+}
+
+/// Paint state at a content timestamp. Both preview and export use this plan.
+pub fn appearance(title: &Title, at: TickDur) -> Title {
+    let Some(style) = title.karaoke.as_ref().filter(|s| s.enabled) else {
+        return title.clone();
+    };
+    if title.words.is_empty() {
+        return title.clone();
+    }
+    let active = active_word(title, at);
+    let focus = active.unwrap_or_else(|| {
+        title
+            .words
+            .iter()
+            .rposition(|w| w.start.is_some_and(|t| t <= at))
+            .unwrap_or(0)
+    });
+    let count = style.visible_words as usize;
+    let (first, last) = if count == 0 {
+        (0, title.words.len())
+    } else {
+        let first = focus / count * count;
+        (first, (first + count).min(title.words.len()))
+    };
+    let from = if count == 0 {
+        0
+    } else {
+        title.words[first].from
+    };
+    let to = if count == 0 {
+        title.content.chars().count() as u32
+    } else {
+        title.words[last - 1].to
+    };
+    let mut out = title.clone();
+    out.content = title
+        .content
+        .chars()
+        .skip(from as usize)
+        .take((to - from) as usize)
+        .collect();
+    out.color = style.normal;
+    out.runs = (from..to)
+        .map(|at| {
+            let mut run = title
+                .runs
+                .iter()
+                .find(|r| r.start <= at && at < r.end)
+                .cloned()
+                .unwrap_or_default();
+            run.start = at - from;
+            run.end = run.start + 1;
+            run.color = Some(
+                if active.is_some_and(|i| title.words[i].from <= at && at < title.words[i].to) {
+                    style.active
+                } else {
+                    style.normal
+                },
+            );
+            run
+        })
+        .collect::<Vec<TextRun>>();
+    // Merge equivalent neighbouring ranges so shaping retains ligatures and
+    // kerning within each word; never send one span per scalar to the shaper.
+    let mut merged: Vec<TextRun> = Vec::new();
+    for run in out.runs.drain(..) {
+        if let Some(last) = merged.last_mut() {
+            let comparable = TextRun {
+                start: run.start,
+                end: run.end,
+                ..last.clone()
+            };
+            if last.end == run.start && comparable == run {
+                last.end = run.end;
+                continue;
+            }
+        }
+        merged.push(run);
+    }
+    out.runs = merged;
+    out.words.clear();
+    out.karaoke = None;
+    out
+}
+
+/// Piecewise constant title states. Uses real event boundaries, never a frame
+/// counter or evenly distributed word duration. Adjacent equal states merge.
+pub fn states(title: &Title, offset: TickDur, len: TickLen) -> Vec<(TickDur, TickDur, Title)> {
+    let end = offset + len.dur();
+    let mut boundaries = vec![offset, end];
+    for w in &title.words {
+        boundaries.extend(
+            [w.start, w.end]
+                .into_iter()
+                .flatten()
+                .filter(|t| *t > offset && *t < end),
+        );
+    }
+    boundaries.sort();
+    boundaries.dedup();
+    let mut out: Vec<(TickDur, TickDur, Title)> = Vec::new();
+    for pair in boundaries.windows(2) {
+        let painted = appearance(title, pair[0]);
+        if let Some(last) = out.last_mut()
+            && last.2 == painted
+        {
+            last.1 = pair[1];
+        } else {
+            out.push((pair[0], pair[1], painted));
+        }
+    }
+    out
+}
+
+/// This first effect supports static captions. Existing
+/// time-dependent effects keep their original renderer until combined timing is supported.
+pub fn supports_karaoke(item: &crate::model::Item) -> bool {
+    let p = &item.picture;
+    let keyed = [
+        &p.offset_x,
+        &p.offset_y,
+        &p.scale,
+        &p.rotation,
+        &p.stretch_x,
+        &p.stretch_y,
+        &p.opacity,
+    ]
+    .iter()
+    .any(|n| n.is_keyed());
+    !keyed
+        && item.masks.is_empty()
+        && item.picture.motion == crate::model::Motion::default()
+        && item.effects.is_empty()
+        && item.sound.fade_in == TickDur::ZERO
+        && item.sound.fade_out == TickDur::ZERO
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn ms(n: i64) -> TickDur {
+        TickDur::from_millis(n).unwrap()
+    }
+    fn phrase() -> Title {
+        let mut title = Title {
+            content: "Hola 猫 mundo".into(),
+            words: untimed("Hola 猫 mundo"),
+            karaoke: Some(Karaoke::default()),
+            ..Title::default()
+        };
+        for (w, (a, b)) in title
+            .words
+            .iter_mut()
+            .zip([(100, 300), (500, 800), (800, 1100)])
+        {
+            w.start = Some(ms(a));
+            w.end = Some(ms(b));
+            w.acoustic = true;
+        }
+        title
+    }
+    #[test]
+    fn intervals_are_half_open_and_silence_has_no_active_word() {
+        let title = phrase();
+        for (t, expected) in [
+            (99, None),
+            (100, Some(0)),
+            (299, Some(0)),
+            (300, None),
+            (499, None),
+            (500, Some(1)),
+            (800, Some(2)),
+            (1100, None),
+        ] {
+            assert_eq!(active_word(&title, ms(t)), expected);
+        }
+    }
+    #[test]
+    fn unicode_word_edit_keeps_neighbour_timings_and_rejects_overlap_atomically() {
+        let mut title = phrase();
+        let saved = title.clone();
+        assert!(edit_word(&mut title, 1, "gato", ms(200), ms(600)).is_err());
+        assert_eq!(title, saved);
+        edit_word(&mut title, 1, "gató", ms(450), ms(700)).unwrap();
+        assert_eq!(title.content, "Hola gató mundo");
+        assert_eq!(title.words[2].from, 10);
+        assert_eq!(title.words[2].start, saved.words[2].start);
+        assert!(title.words[2].acoustic);
+        assert!(!title.words[1].acoustic);
+        assert!(valid(&title));
+        for text in ["", "two words", "\n"] {
+            assert!(edit_word(&mut title, 0, text, ms(0), ms(200)).is_err());
+        }
+    }
+    #[test]
+    fn manual_srt_words_are_unaligned_until_entered() {
+        let mut title = Title {
+            content: "Uno dos".into(),
+            ..Default::default()
+        };
+        assert!(
+            untimed(&title.content)
+                .iter()
+                .all(|w| w.start.is_none() && !w.acoustic)
+        );
+        edit_word(&mut title, 1, "dos", ms(700), ms(900)).unwrap();
+        assert_eq!(title.words[0].start, None);
+        assert_eq!(active_word(&title, ms(750)), Some(1));
+    }
+    #[test]
+    fn render_states_match_direct_sampling_and_trim_window() {
+        let title = phrase();
+        let states = states(&title, ms(250), ms(800).to_len().unwrap());
+        assert_eq!(states.first().unwrap().0, ms(250));
+        assert_eq!(states.last().unwrap().1, ms(1050));
+        for t in 250..1050 {
+            let state = states
+                .iter()
+                .find(|(a, b, _)| *a <= ms(t) && ms(t) < *b)
+                .unwrap();
+            assert_eq!(state.2, appearance(&title, ms(t)));
+        }
+        for pair in states.windows(2) {
+            assert_eq!(pair[0].1, pair[1].0);
+        }
+    }
+    #[test]
+    fn visible_groups_keep_unicode_ranges_and_styling_valid() {
+        let mut title = phrase();
+        title.karaoke.as_mut().unwrap().visible_words = 2;
+        let first = appearance(&title, ms(500));
+        assert_eq!(first.content, "Hola 猫");
+        assert_eq!(
+            first.runs.last().unwrap().color,
+            Some(Color::rgb(255, 220, 0))
+        );
+        assert!(valid(&first));
+        assert_eq!(appearance(&title, ms(800)).content, "mundo");
+        title.karaoke.as_mut().unwrap().enabled = false;
+        assert_eq!(appearance(&title, ms(800)), title);
+    }
+    #[test]
+    fn whole_phrase_correction_invalidates_alignment_without_inventing_times() {
+        let mut title = phrase();
+        crate::text_edit::set_words(&mut title, "Changed phrase".into(), None);
+        assert!(title.words.is_empty());
+        assert_eq!(active_word(&title, ms(200)), None);
+    }
+}

@@ -149,3 +149,6 @@ pub mod __private {
 
 /// Text correction and preservation of inline styles.
 pub mod text_edit;
+
+/// Word timing and the shared karaoke render plan.
+pub mod captions;

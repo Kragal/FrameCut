@@ -1018,7 +1018,7 @@ same_with_models! {
     same_settings: crate::ui::SettingsData => shortcuts;
     same_relink: crate::ui::RelinkData => items;
     same_start: crate::ui::StartData => rate_options;
-    same_captions: crate::ui::CaptionsSheetData => sources;
+    same_captions: crate::ui::CaptionsSheetData => sources, word_options;
 }
 
 /// Writes `next` through `set` unless it is `same` as what `held` shows: a
@@ -1949,6 +1949,7 @@ fn command_kind(command: &Command) -> &'static str {
         | Command::AddClipAtFirstFree { .. }
         | Command::AddClipsInSequence { .. } => "Add to timeline",
         Command::AddTextClip { .. } => "Add text",
+        Command::EditCaptionWord { .. } => "Edit caption word",
         Command::EditCaption { .. } => "Edit caption",
         Command::AddShapeClip { .. } => "Add shape",
         Command::AddLayerClip { sound: true, .. } => "Add audio effect layer",

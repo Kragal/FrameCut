@@ -34,3 +34,6 @@ png = "0.18"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+concat-doc.workspace = true

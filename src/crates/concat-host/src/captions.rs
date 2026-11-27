@@ -52,6 +52,7 @@ pub fn heard_cues(heard: &[Heard], clip_start: f64, speed: f64) -> Vec<Cue> {
             let seconds = ((stretch.end - stretch.start) / speed).max(SHORTEST);
             let len = TickLen::try_from(Tick::from_display_seconds(seconds)?.get()).ok()?;
             Some(Cue {
+                word_timings: Vec::new(),
                 start,
                 len,
                 words: stretch.text.trim().to_owned(),
@@ -74,6 +75,7 @@ pub fn caption_look(look: (f64, f64), base: Option<&Title>) -> CaptionLook {
             max_height: 0.0,
             // Runs are some words' looks, and these are other words.
             runs: Vec::new(),
+            words: Vec::new(),
             ..base.clone()
         },
         None => Title {
