@@ -1723,6 +1723,21 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         .on_query_changed(on_window!(|state, text: SharedString| {
             state.font_query = text.to_string();
         }));
+    app.global::<crate::ui::CaptionEditor>()
+        .on_apply(on_window!(
+            |state,
+             id: SharedString,
+             text: SharedString,
+             start: SharedString,
+             end: SharedString| {
+                state.handle(Msg::Captions(CaptionsMsg::Edit(
+                    id.to_string(),
+                    text.to_string(),
+                    start.to_string(),
+                    end.to_string(),
+                )));
+            }
+        ));
     app.global::<crate::ui::CaptionStyles>()
         .on_query_changed(on_window!(|state, text: SharedString| {
             state.captions.style_query = text.to_string();

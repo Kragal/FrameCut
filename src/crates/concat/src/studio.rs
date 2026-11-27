@@ -1949,6 +1949,7 @@ fn command_kind(command: &Command) -> &'static str {
         | Command::AddClipAtFirstFree { .. }
         | Command::AddClipsInSequence { .. } => "Add to timeline",
         Command::AddTextClip { .. } => "Add text",
+        Command::EditCaption { .. } => "Edit caption",
         Command::AddShapeClip { .. } => "Add shape",
         Command::AddLayerClip { sound: true, .. } => "Add audio effect layer",
         Command::AddLayerClip { .. } => "Add effect layer",

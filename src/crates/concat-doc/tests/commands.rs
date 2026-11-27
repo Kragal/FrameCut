@@ -2341,3 +2341,165 @@ fn labels_are_plain_words() {
         "Split clip"
     );
 }
+
+#[test]
+fn caption_edit_is_atomic_preserves_identity_look_and_neighbours() {
+    let mut h = project();
+    let lane: LaneId = created(&exec(
+        &mut h,
+        Command::PlaceCaptions {
+            cues: vec![
+                Cue {
+                    start: secs(1.0),
+                    len: len(2.0),
+                    words: "First".into(),
+                },
+                Cue {
+                    start: secs(5.0),
+                    len: len(2.0),
+                    words: "Second".into(),
+                },
+            ],
+            look: CaptionLook::default(),
+            lane: None,
+        },
+    ));
+    let ids: Vec<_> = m(&h)
+        .items
+        .index()
+        .on_lane(lane)
+        .map(|(id, _, _)| id)
+        .collect();
+    let before = item(&h, ids[0]).clone();
+    let neighbour = item(&h, ids[1]).clone();
+    exec(
+        &mut h,
+        Command::EditCaption {
+            item: ids[0],
+            text: "¡Hola!\n世界".into(),
+            start: secs(0.5),
+            end: secs(4.5),
+        },
+    );
+    let after = item(&h, ids[0]);
+    assert_eq!(after.start, secs(0.5));
+    assert_eq!(after.len, len(4.0));
+    assert_eq!(after.lane, lane);
+    assert_eq!(after.picture, before.picture);
+    assert_eq!(item(&h, ids[1]), neighbour);
+    let Content::Title(mut expected) = before.content.clone() else {
+        panic!()
+    };
+    expected.content = "¡Hola!\n世界".into();
+    assert_eq!(after.content, Content::Title(expected));
+    // exec checks a complete undo/redo round trip for this single command.
+    let snapshot = m(&h).clone();
+    for (text, start, end) in [
+        ("", 0.0, 1.0),
+        ("x", -1.0, 1.0),
+        ("x", 2.0, 2.0),
+        ("x", 3.0, 2.0),
+        ("x", 4.0, 6.0),
+        ("x", 0.0, 0.000001),
+    ] {
+        assert!(
+            try_exec(
+                &mut h,
+                Command::EditCaption {
+                    item: ids[0],
+                    text: text.into(),
+                    start: secs(start),
+                    end: secs(end),
+                }
+            )
+            .is_err()
+        );
+        assert_eq!(m(&h), &snapshot, "invalid edit changes nothing");
+    }
+    // Exact adjacency is legal, and repeating an edit is a no-op.
+    let edit = Command::EditCaption {
+        item: ids[0],
+        text: "Edge".into(),
+        start: secs(3.0),
+        end: secs(5.0),
+    };
+    exec(&mut h, edit.clone());
+    assert!(run(h.current(), &edit, Origin(0)).unwrap().commit.is_none());
+}
+
+#[test]
+fn caption_edit_supports_legacy_titles_and_project_roundtrip() {
+    let mut h = project();
+    let id: ItemId = created(&exec(
+        &mut h,
+        Command::AddTextClip {
+            start: secs(1.0),
+            len: Some(len(3.0)),
+            lane: None,
+            above: false,
+            offset_y: None,
+            title: Some(Title {
+                content: "a 猫 cat".into(),
+                runs: vec![concat_doc::model::TextRun {
+                    start: 2,
+                    end: 3,
+                    italic: Some(true),
+                    ..Default::default()
+                }],
+                ..Title::default()
+            }),
+        },
+    ));
+    let original = item(&h, id);
+    exec(
+        &mut h,
+        Command::EditCaption {
+            item: id,
+            text: "a 猫 cat".into(),
+            start: secs(2.0),
+            end: secs(6.0),
+        },
+    );
+    assert_eq!(
+        item(&h, id).content,
+        original.content,
+        "timing keeps all word styles"
+    );
+    exec(
+        &mut h,
+        Command::EditCaption {
+            item: id,
+            text: "Hola a 猫 cat".into(),
+            start: secs(2.0),
+            end: secs(6.0),
+        },
+    );
+    let Content::Title(title) = item(&h, id).content else {
+        panic!()
+    };
+    assert_eq!((title.runs[0].start, title.runs[0].end), (7, 8));
+    let saved = concat_doc::file::write(h.current());
+    let loaded = concat_doc::file::read(saved.as_bytes()).unwrap();
+    assert!(loaded.notes.is_empty());
+    assert_eq!(loaded.document.items.get(id), m(&h).items.get(id));
+    // Deleted IDs are rejected; a late Apply event cannot recreate a caption.
+    exec(
+        &mut h,
+        Command::RemoveClips {
+            items: vec![id],
+            ripple: false,
+        },
+    );
+    assert!(
+        try_exec(
+            &mut h,
+            Command::EditCaption {
+                item: id,
+                text: "late".into(),
+                start: secs(0.0),
+                end: secs(1.0)
+            }
+        )
+        .is_err()
+    );
+}

@@ -635,6 +635,17 @@ pub enum Command {
         /// Under every other lane.
         bottom: bool,
     },
+    /// Edit one existing caption without regenerating speech or replacing its identity.
+    EditCaption {
+        /// Existing title clip, including titles imported by older versions.
+        item: ItemId,
+        /// Replacement text (newlines preserved).
+        text: String,
+        /// Absolute timeline start.
+        start: Tick,
+        /// Absolute exclusive timeline end.
+        end: Tick,
+    },
     /// `trimClip`: one edge dragged. The head moves the window with it;
     /// either edge stops at [`MIN_LEN`], at the ends of the source, and,
     /// without ripple, at the clips beside it and at zero.
@@ -962,6 +973,7 @@ impl Command {
             Command::SetClipVoice { .. } => "Isolate voice",
             Command::AddCutoutStroke { .. } => "Brush cutout",
             Command::MoveClips { .. } | Command::MoveClipsToNewTrack { .. } => "Move clips",
+            Command::EditCaption { .. } => "Edit caption",
             Command::TrimClip { .. } => "Trim clip",
             Command::SplitClips { .. } => "Split clip",
             Command::DuplicateClips { .. } => "Duplicate",
@@ -1321,6 +1333,12 @@ impl Ed<'_> {
             C::AddCutoutStroke { item, stroke } => self.add_stroke(*item, stroke),
             C::MoveClips { moves } => self.move_clips(moves),
             C::MoveClipsToNewTrack { moves, bottom } => self.move_to_new_lane(moves, *bottom),
+            C::EditCaption {
+                item,
+                text,
+                start,
+                end,
+            } => self.edit_caption(*item, text, *start, *end),
             C::TrimClip {
                 item,
                 edge,

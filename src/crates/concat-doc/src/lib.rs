@@ -146,3 +146,6 @@ pub use time::{
 pub mod __private {
     pub use serde;
 }
+
+/// Text correction and preservation of inline styles.
+pub mod text_edit;

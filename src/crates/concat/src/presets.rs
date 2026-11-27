@@ -179,23 +179,7 @@ impl PresetRun {
     }
 }
 
-/// Runs as a title keeps them: in order, each inside the words and after
-/// the one before it, none empty. A run that starts inside the one before
-/// starts where that one ends.
-pub fn tidy_runs(mut runs: Vec<TextRun>, words: &str) -> Vec<TextRun> {
-    let length = u32::try_from(words.chars().count()).unwrap_or(u32::MAX);
-    runs.sort_by_key(|run| (run.start, run.end));
-    let mut tidy: Vec<TextRun> = Vec::with_capacity(runs.len());
-    for mut run in runs {
-        let floor = tidy.last().map_or(0, |before| before.end);
-        run.start = run.start.max(floor).min(length);
-        run.end = run.end.min(length);
-        if run.end > run.start {
-            tidy.push(run);
-        }
-    }
-    tidy
-}
+pub use concat_doc::text_edit::tidy_runs;
 
 impl PresetStyle {
     fn over(self, name: &str) -> Title {

@@ -33,6 +33,40 @@ fn length_of(file: &Media) -> TickLen {
 }
 
 impl Ed<'_> {
+    /// Change a caption atomically. Reject collisions rather than moving neighbours.
+    pub(crate) fn edit_caption(
+        &mut self,
+        id: ItemId,
+        text: &str,
+        start: Tick,
+        end: Tick,
+    ) -> Result<(), CommandError> {
+        let item = self.item(id)?;
+        if !matches!(item.content, Content::Title(_)) {
+            return refuse("Select a text caption on the timeline.");
+        }
+        if text.trim().is_empty() {
+            return refuse("Caption text cannot be empty.");
+        }
+        if start < Tick::ZERO || end <= start {
+            return refuse("Caption end must follow its non-negative start.");
+        }
+        let Some(len) = (end - start).to_len().filter(|len| *len >= MIN_LEN) else {
+            return refuse("Caption duration is too short.");
+        };
+        if !is_free(self.d, item.lane, start, len, &[id]) {
+            return refuse("Caption overlaps another clip on this lane.");
+        }
+        self.update(id, |item| {
+            item.start = start;
+            item.len = len;
+            item.name = first_line(text);
+            if let Content::Title(title) = &mut item.content {
+                crate::text_edit::set_words(title, text.to_owned(), None);
+            }
+        })
+    }
+
     fn media(&self, id: MediaId) -> Result<std::sync::Arc<Media>, CommandError> {
         self.d.media.get(id).cloned().ok_or(CommandError::Gone {
             what: "file",

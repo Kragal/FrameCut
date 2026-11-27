@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
 
+import { LineEdit } from "std-widgets.slint";
 import { ResizeBox } from "../primitives/resize-box.slint";
 import { I18n } from "../i18n.slint";
 import { Theme } from "../theme/theme.slint";
@@ -21,6 +22,11 @@ export global CaptionStyles {
     in property <TextPresetData> current;
     callback query-changed(text: string);
     callback picked(id: string);
+}
+
+// One command endpoint shared by the library and the narrow-window sheet.
+export global CaptionEditor {
+    callback apply(id: string, text: string, start: string, end: string);
 }
 
 // Captions: what the tray's Captions tool opens.
@@ -48,6 +54,10 @@ export global CaptionStyles {
 // narrow for the library beside the work, it is a sheet.
 
 export struct CaptionsSheetData {
+    edit-id: string,
+    edit-text: string,
+    edit-start: string,
+    edit-end: string,
     open: bool,
     /// "Use Sample Voice": the words come from a clip's sound.
     from-voice: bool,
@@ -82,6 +92,67 @@ export struct CaptionsSheetData {
     ready: bool,
     /// Why the last run failed, when it did.
     message: string,
+}
+
+component CaptionEditForm inherits VerticalLayout {
+    in property <CaptionsSheetData> data;
+    property <string> words;
+    property <string> start;
+    property <string> end;
+    property <string> original-id;
+    property <string> original-text;
+    property <string> original-start;
+    property <string> original-end;
+    changed data => {
+        if (root.original-id != root.data.edit-id || root.original-text != root.data.edit-text
+            || root.original-start != root.data.edit-start || root.original-end != root.data.edit-end) {
+            root.reset();
+        }
+    }
+    init => { root.reset(); }
+    function reset() {
+        root.original-id = root.data.edit-id;
+        root.original-text = root.data.edit-text;
+        root.original-start = root.data.edit-start;
+        root.original-end = root.data.edit-end;
+        root.words = root.data.edit-text;
+        root.start = root.data.edit-start;
+        root.end = root.data.edit-end;
+    }
+    spacing: 8px;
+    Text { text: I18n.t("captions.selectToEdit"); color: Theme.fg-muted; wrap: word-wrap; }
+    if root.data.edit-id != "": VerticalLayout {
+        spacing: 8px;
+        box := ResizeBox {
+            content-height: words.preferred-height;
+            focused: words.has-focus;
+            words := TextInput {
+                x: box.pad-x; y: box.pad-y;
+                width: parent.width - 2 * box.pad-x;
+                height: Math.max(self.preferred-height, box.view-height);
+                text <=> root.words;
+                color: Theme.fg; font-size: Theme.fs-lg;
+                single-line: false; wrap: word-wrap;
+                cursor-position-changed(at) => { box.reveal(at.y, self.font-size * 1.4); }
+            }
+        }
+        DialogRow {
+            label: I18n.t("captions.startSeconds");
+            LineEdit { text <=> root.start; }
+        }
+        DialogRow {
+            label: I18n.t("captions.endSeconds");
+            LineEdit { text <=> root.end; }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Button {
+                label: I18n.t("captions.applyEdit");
+                clicked => { CaptionEditor.apply(root.data.edit-id, root.words, root.start, root.end); }
+            }
+            Button { label: I18n.t("captions.resetEdit"); clicked => { root.reset(); } }
+        }
+    }
 }
 
 /// The sheet's body on its own: the Library's Text page shows it in place
@@ -124,6 +195,11 @@ export component CaptionsForm inherits VerticalLayout {
     }
     init => { root.draft = root.data.text; }
 
+        DialogSection {
+            first: true;
+            title: I18n.t("captions.editSelected");
+            CaptionEditForm { data: root.data; }
+        }
         // Where the words come from, first and in the same place whether
         // it is on or off: on, the clip and the transcriber are under its
         // switch; off, the script is the next group down.

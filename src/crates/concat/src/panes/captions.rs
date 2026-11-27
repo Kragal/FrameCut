@@ -47,6 +47,8 @@ pub enum CaptionsMsg {
     /// The tray's Captions tool: the selected clip's voice when it has
     /// sound, the script otherwise.
     Open,
+    /// Correct one existing subtitle without invoking the transcriber.
+    Edit(String, String, String, String),
     /// A clip's menu: the sheet on that clip's voice.
     OpenOnClip(String),
     Close,
@@ -150,6 +152,35 @@ impl CaptionsPane {
     /// this runs the studio's copy of the pane is a blank it must not read.
     pub fn update(&mut self, msg: CaptionsMsg, studio: &mut Studio) {
         match msg {
+            CaptionsMsg::Edit(id, text, start, end) => {
+                let parsed = start
+                    .trim()
+                    .parse::<f64>()
+                    .ok()
+                    .zip(end.trim().parse::<f64>().ok());
+                let Some((start, end)) = parsed.filter(|(a, b)| {
+                    a.is_finite()
+                        && b.is_finite()
+                        && *a >= 0.0
+                        && *b > *a
+                        && *b < i64::MAX as f64 / concat_doc::TICKS_PER_SECOND as f64
+                }) else {
+                    studio.notify(&t("captions.invalidTimes"), true);
+                    return;
+                };
+                let Some(item) = doc_view::parse(&id) else {
+                    return;
+                };
+                // Keep the target ID from the form: a delayed event must never edit
+                // a different caption after the timeline selection changes.
+                studio.apply(Command::EditCaption {
+                    item,
+                    text,
+                    start: doc_view::tick(start),
+                    end: doc_view::tick(end),
+                });
+            }
+
             // A run in progress is shown as it is, however the panel is
             // asked for again: closing it never stopped the run.
             CaptionsMsg::Open | CaptionsMsg::OpenOnClip(_) if self.running => {
@@ -680,7 +711,34 @@ impl CaptionsPane {
             .map(|source| source.label.into())
             .collect();
         let english_only = self.english_only(studio);
+        let selected = studio.sole_selection();
+        let editable = selected
+            .as_deref()
+            .and_then(|id| studio.clip(id))
+            .and_then(|clip| {
+                if let concat_doc::model::Content::Title(title) = &clip.content {
+                    Some((clip, title))
+                } else {
+                    None
+                }
+            });
         CaptionsSheetData {
+            edit_id: editable
+                .map_or("", |_| selected.as_deref().unwrap_or(""))
+                .into(),
+            edit_text: editable
+                .map_or("", |(_, title)| title.content.as_str())
+                .into(),
+            edit_start: editable
+                .map_or_else(String::new, |(clip, _)| {
+                    format!("{:.9}", doc_view::secs(clip.start))
+                })
+                .into(),
+            edit_end: editable
+                .map_or_else(String::new, |(clip, _)| {
+                    format!("{:.9}", doc_view::secs(clip.start + clip.len))
+                })
+                .into(),
             open: self.open,
             from_voice: self.from_voice,
             sources: std::rc::Rc::new(slint::VecModel::from(labels)).into(),
@@ -1017,6 +1075,35 @@ mod tests {
         let exported = crate::srt::write(&crate::srt::title_cues(bench.doc(), None));
         assert_eq!(crate::srt::parse(&exported), cues);
         assert_eq!(crate::srt::title_cues(bench.doc(), None).len(), 2);
+    }
+
+    #[test]
+    fn corrected_caption_exports_without_regeneration() {
+        let mut bench = crate::doc_view::bench::Bench::new();
+        let cues = crate::srt::parse(
+            "1\n00:00:01,000 --> 00:00:03,000\nOld\n\n2\n00:00:05,000 --> 00:00:07,000\nKeep\n",
+        );
+        for command in super::srt_commands(cues, (0.35, 0.04), None) {
+            bench.apply(&command);
+        }
+        let item = crate::doc_view::items(bench.doc())
+            .into_iter()
+            .find(|(_, clip)| clip.start == crate::doc_view::tick(1.0))
+            .unwrap()
+            .0;
+        bench.apply(&concat_doc::commands::Command::EditCaption {
+            item,
+            text: "Corregido\n世界".into(),
+            start: crate::doc_view::tick(1.25),
+            end: crate::doc_view::tick(4.5),
+        });
+        let exported = crate::srt::write(&crate::srt::title_cues(bench.doc(), None));
+        assert_eq!(
+            crate::srt::parse(&exported),
+            crate::srt::parse(
+                "1\n00:00:01,250 --> 00:00:04,500\nCorregido\n世界\n\n2\n00:00:05,000 --> 00:00:07,000\nKeep\n"
+            )
+        );
     }
 
     /// The panel floats over a live editor: a clip with sound selected
