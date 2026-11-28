@@ -48,6 +48,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let table = [
             concat_worker::entry::<concat_host::export_apart::Export>(),
             concat_worker::entry::<concat_speech::apart::Transcribe>(),
+            concat_worker::entry::<concat_speech::apart::TranscribeBatch>(),
         ];
         std::process::exit(concat_worker::serve(&table, job));
     }

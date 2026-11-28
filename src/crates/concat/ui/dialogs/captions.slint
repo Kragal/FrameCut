@@ -28,6 +28,7 @@ export global CaptionStyles {
 export global CaptionEditor {
     callback pick-word(index: int);
     callback edit-word(id: string, index: int, expected: string, text: string, start: string, end: string);
+    callback align(id: string, scope: int);
     callback style(id: string, enabled: bool, active: string, normal: string, visible: string, scope: int);
     callback apply-style(id: string, scope: int);
     callback save-style(name: string);
@@ -67,6 +68,7 @@ export struct CaptionsSheetData {
     word-source: string,
     karaoke-enabled: bool,
     karaoke-supported: bool,
+    alignment-count: string,
     active-color: string,
     normal-color: string,
     visible-words: string,
@@ -203,6 +205,10 @@ component CaptionWordForm inherits VerticalLayout {
     DialogRow { label: I18n.t("captions.startSeconds"); LineEdit { text <=> root.start; } }
     DialogRow { label: I18n.t("captions.endSeconds"); LineEdit { text <=> root.end; } }
     Button { label: I18n.t("captions.applyWord"); clicked => { CaptionEditor.edit-word(root.data.edit-id, root.data.word-index, root.data.edit-text, root.word, root.start, root.end); } }
+    Text { text: root.data.alignment-count; color: Theme.fg-muted; wrap: word-wrap; }
+    Button { label: I18n.t("captions.alignCurrent"); enabled: !root.data.running; clicked => { CaptionEditor.align(root.data.edit-id, 0); } }
+    Button { label: I18n.t("captions.alignSelected"); enabled: !root.data.running; clicked => { CaptionEditor.align(root.data.edit-id, 1); } }
+    Button { label: I18n.t("captions.alignTrack"); enabled: !root.data.running; clicked => { CaptionEditor.align(root.data.edit-id, 2); } }
     CheckBox { text: I18n.t("captions.enableKaraoke"); checked <=> root.enabled; }
     DialogRow { label: I18n.t("captions.activeColor"); LineEdit { text <=> root.active; } }
     DialogRow { label: I18n.t("captions.normalColor"); LineEdit { text <=> root.normal; } }

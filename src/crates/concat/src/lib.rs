@@ -1747,6 +1747,10 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
             }
         ));
     app.global::<crate::ui::CaptionEditor>()
+        .on_align(on_window!(|state, id: SharedString, scope: i32| {
+            state.handle(Msg::Captions(CaptionsMsg::AlignWords(id.to_string(), scope)));
+        }));
+    app.global::<crate::ui::CaptionEditor>()
         .on_style(on_window!(|state,
                               id: SharedString,
                               enabled: bool,

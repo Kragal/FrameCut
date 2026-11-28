@@ -53,6 +53,10 @@ pub enum CaptionsMsg {
     WordSelected(i32),
     /// Correct a word, with the phrase snapshot guarding stale events.
     WordEdit(String, i32, String, String, String, String),
+    /// Align missing word times for a caption, selection, or caption lane.
+    AlignWords(String, i32),
+    /// Audio alignment finished with the observed words for each caption.
+    AlignedWords(Vec<AlignedCaption>),
     /// Enable and configure the first karaoke effect.
     KaraokeStyle(String, bool, String, String, String, i32),
     /// Apply the chosen text preset and placement at the requested caption scope.
@@ -91,6 +95,13 @@ pub enum CaptionsMsg {
     ExportSrt,
     /// Where they go.
     ExportSrtTo(PathBuf),
+}
+
+#[derive(Clone, Debug)]
+struct AlignedCaption {
+    item: concat_doc::model::ItemId,
+    text: String,
+    words: Vec<concat_doc::captions::HeardWord>,
 }
 
 /// The clip a transcription is running over, as the finished segments
@@ -165,6 +176,54 @@ impl CaptionsPane {
     pub fn update(&mut self, msg: CaptionsMsg, studio: &mut Studio) {
         match msg {
             CaptionsMsg::WordSelected(index) => self.word_index = index.max(0) as usize,
+            CaptionsMsg::AlignWords(id, scope) => self.align_words(studio, &id, scope),
+            CaptionsMsg::AlignedWords(results) => {
+                if !self.running {
+                    return;
+                }
+                let mut commands = Vec::new();
+                let mut aligned = 0;
+                let mut failed = 0;
+                for result in results {
+                    let Some(item) = studio.doc().items.get(result.item) else {
+                        failed += 1;
+                        continue;
+                    };
+                    let concat_doc::model::Content::Title(current) = &item.content else {
+                        failed += 1;
+                        continue;
+                    };
+                    // Apply only if the transcript text still matches the snapshot.
+                    // The merge reads the current title, preserving edits made while audio ran.
+                    if current.content != result.text {
+                        failed += 1;
+                        continue;
+                    }
+                    let (words, count) = concat_doc::captions::merge_heard_words(current, &result.words);
+                    if count == 0 {
+                        failed += 1;
+                        continue;
+                    }
+                    let mut title = current.clone();
+                    title.words = words;
+                    commands.push(Command::UpdateClip {
+                        item: result.item,
+                        patch: concat_doc::commands::ItemPatch { title: Some(title), ..Default::default() },
+                    });
+                    aligned += 1;
+                }
+                if !commands.is_empty() {
+                    studio.apply(Command::Batch { commands });
+                }
+                let message = tf("captions.alignmentResult", &[&aligned, &failed]);
+                self.message = message.clone();
+                if failed > 0 || aligned == 0 {
+                    studio.notify(&message, true);
+                } else {
+                    studio.notify(&message, false);
+                }
+                self.running = false;
+            }
             CaptionsMsg::WordEdit(id, index, expected, text, start, end) => {
                 let Some(clip) = studio.clip(&id) else {
                     return;
@@ -492,6 +551,7 @@ impl CaptionsPane {
             }
             CaptionsMsg::Cancel => {
                 studio.host.transcriber.cancel();
+                concat_speech::apart::cancel();
                 self.running = false;
                 self.open = false;
             }
@@ -905,6 +965,141 @@ impl CaptionsPane {
         );
     }
 
+    fn align_words(&mut self, studio: &mut Studio, id: &str, scope: i32) {
+        let Some(selected_id) = doc_view::parse::<concat_doc::model::ItemId>(id) else {
+            return;
+        };
+        let Some(selected) = studio.doc().items.get(selected_id).map(|item| item.lane) else {
+            return;
+        };
+        let Some(lane) = studio.doc().lanes.get(selected).filter(|lane| lane.captions.is_some()) else {
+            studio.notify(&t("captions.selectCaptionLane"), true);
+            return;
+        };
+        let mut targets = match scope {
+            2 => doc_view::on_lane(studio.doc(), selected).map(|(item, item_data)| (item, item_data.clone())).collect::<Vec<_>>(),
+            1 if !studio.selection.is_empty() => studio.selection.iter().filter_map(|id| {
+                let item = doc_view::parse::<concat_doc::model::ItemId>(id)?;
+                let data = studio.doc().items.get(item)?;
+                studio.doc().lanes.get(data.lane)
+                    .is_some_and(|lane| lane.captions.is_some())
+                    .then(|| (item, data.clone()))
+            }).collect(),
+            _ => vec![(selected_id, studio.doc().items.get(selected_id).unwrap().clone())],
+        };
+        targets.retain(|(_, item)| matches!(&item.content, concat_doc::model::Content::Title(title) if !title.content.trim().is_empty() && !concat_doc::captions::complete(title)));
+        if targets.is_empty() {
+            studio.notify(&t("captions.alignmentNone"), false);
+            return;
+        }
+        let Some((model, _megabytes)) = installed(&studio.settings.transcribers).get(self.model).map(|model| (model.id.clone(), model.megabytes)) else {
+            studio.notify(&t("captions.downloadTranscriberModelFirst"), true);
+            return;
+        };
+        let language = (!concat_speech::transcribe::english_only(&model)).then(|| self.language.clone()).flatten();
+        let doc = studio.doc().clone();
+        let mut jobs = Vec::new();
+        for (caption, item) in &targets {
+            let start = item.start;
+            let end = item.start + item.len;
+            let mut audio: Vec<_> = doc_view::items(&doc).into_iter().filter_map(|(audio_id, audio)| {
+                if audio.start >= end || audio.start + audio.len <= start || !doc_view::has_sound(&doc, audio) { return None; }
+                let overlap_start = audio.start.max(start);
+                let overlap_end = (audio.start + audio.len).min(end);
+                let map = doc_view::time_map(audio)?;
+                let from = doc_view::source_at(map, doc_view::content_at(audio, overlap_start))?;
+                let to = doc_view::source_at(map, doc_view::content_at(audio, overlap_end))?;
+                let media = doc_view::media_of(&doc, audio)?;
+                let stream = match &audio.content { concat_doc::model::Content::Media(cut) => cut.stream, _ => None };
+                Some((audio_id, audio.start, audio.len, from, to, media.path.clone(), stream, audio.clone()))
+            }).collect();
+            audio.sort_by_key(|audio| audio.1);
+            for (_, _, _, from, to, path, stream, audio_item) in audio {
+                let low = from.min(to);
+                let high = from.max(to);
+                let duration = (high - low).display_seconds();
+                if duration <= 0.0 { continue; }
+                let request = concat_speech::transcribe::TranscribeRequest {
+                    path, audio_stream: stream, source_start: low.display_seconds(), window: duration,
+                    model_id: model.clone(), language: language.clone(),
+                };
+                jobs.push((*caption, item.clone(), audio_item, request));
+            }
+        }
+        if jobs.is_empty() {
+            self.message = t("captions.alignmentNoAudio");
+            studio.notify(&self.message, true);
+            return;
+        }
+        let requests = jobs.iter().map(|(_, _, _, request)| request.clone()).collect::<Vec<_>>();
+        let snapshots = targets.into_iter().filter_map(|(id, item)| {
+            let concat_doc::model::Content::Title(title) = item.content else { return None; };
+            Some((id, title.content))
+        }).collect::<std::collections::BTreeMap<_, _>>();
+        let mapping = jobs.into_iter().map(|(id, caption, audio, _)| (id, caption, audio)).collect::<Vec<_>>();
+        let dirs = studio.host.dirs.clone();
+        let transcriber = Arc::clone(&studio.host.transcriber);
+        self.running = true;
+        self.message = t("captions.aligningWords");
+        let epoch = crate::host::project_epoch();
+        spawn_long_in_project(
+            move || {
+                let mut output: std::collections::BTreeMap<concat_doc::model::ItemId, Vec<concat_doc::captions::HeardWord>> = std::collections::BTreeMap::new();
+                let batch = if std::env::var_os("CONCAT_TRANSCRIBE_IN_PROCESS").is_none()
+                    && let Ok(program) = std::env::current_exe()
+                {
+                    concat_speech::apart::transcribe_batch(&program, &dirs, &requests, |_| {})
+                } else {
+                    None
+                };
+                let results = match batch {
+                    Some(Ok(results)) => results,
+                    Some(Err(Halt::Cancelled)) => Vec::new(),
+                    Some(Err(Halt::Failed(error))) => vec![Err(error); requests.len()],
+                    None => requests
+                        .iter()
+                        .map(|request| {
+                            transcriber.transcribe(&dirs, request, |_| {}).map_err(|error| error.to_string())
+                        })
+                        .collect(),
+                };
+                for (index, result) in results.into_iter().enumerate() {
+                    if let Ok(segments) = result {
+                        let Some(request) = requests.get(index) else { continue; };
+                        for segment in segments {
+                            for word in segment.words {
+                                if word.end <= word.start || word.start < 0.0 || word.end > request.window { continue; }
+                                // Whisper returns seconds relative to this decoded source window.
+                                let low = doc_view::tick(request.source_start);
+                                let source_start = low + doc_view::dur(word.start);
+                                let source_end = low + doc_view::dur(word.end);
+                                let Some((item_id, caption, audio)) = mapping.get(index) else { continue; };
+                                let Some(start_at) = timeline_for_source(audio, source_start) else { continue; };
+                                let Some(end_at) = timeline_for_source(audio, source_end) else { continue; };
+                                let local = |at: concat_doc::Tick| (at - caption.start) + (caption.offset - concat_doc::Tick::ZERO);
+                                let (timeline_start, timeline_end) = (start_at.min(end_at), start_at.max(end_at));
+                                let start = local(timeline_start);
+                                let end = local(timeline_end);
+                                if timeline_start < caption.start || timeline_end > caption.start + caption.len || end <= start { continue; }
+                                output.entry(*item_id).or_default().push(concat_doc::captions::HeardWord {
+                                    text: word.text,
+                                    start,
+                                    end,
+                                });
+                            }
+                        }
+                    }
+                }
+                snapshots.into_iter().map(|(item, text)| {
+                    let mut words = output.remove(&item).unwrap_or_default();
+                    words.sort_by_key(|word| word.start);
+                    AlignedCaption { item, text, words }
+                }).collect::<Vec<_>>()
+            },
+            |studio, _, _, result| studio.handle(Msg::Captions(CaptionsMsg::AlignedWords(result))),
+        );
+    }
+
     /// Whether the model the sheet has chosen hears only English.
     fn english_only(&self, studio: &Studio) -> bool {
         installed(&studio.settings.transcribers)
@@ -1038,6 +1233,13 @@ impl CaptionsPane {
             karaoke_enabled: style.enabled,
             karaoke_supported: editable
                 .is_none_or(|(clip, _)| concat_doc::captions::supports_karaoke(clip)),
+            alignment_count: editable.map_or_else(String::new, |(clip, _)| {
+                let lane = clip.lane;
+                let count = doc_view::on_lane(studio.doc(), lane)
+                    .filter(|(_, item)| matches!(&item.content, concat_doc::model::Content::Title(title) if !concat_doc::captions::complete(title)))
+                    .count();
+                tf("captions.alignmentCount", &[&count]).into()
+            }),
             active_color: hex(style.active).into(),
             normal_color: hex(style.normal).into(),
             visible_words: style.visible_words.to_string().into(),
@@ -1144,6 +1346,29 @@ fn parse_caption_times(start: &str, end: &str) -> Option<(f64, f64)> {
 }
 
 /// Convert measured source timestamps once into local integer content ticks.
+fn timeline_for_source(item: &concat_doc::model::Item, source: concat_doc::Tick) -> Option<concat_doc::Tick> {
+    let map = doc_view::time_map(item)?;
+    let first = doc_view::source_at(map, item.offset)?;
+    let last = doc_view::source_at(map, item.offset + item.len)?;
+    let (mut low, mut high) = (0i64, item.len.get());
+    let increasing = last >= first;
+    if (increasing && !(first..=last).contains(&source)) || (!increasing && !(last..=first).contains(&source)) {
+        return None;
+    }
+    for _ in 0..48 {
+        if low >= high { break; }
+        let middle = low + (high - low) / 2;
+        let content = item.offset + concat_doc::TickDur::new(middle);
+        let at = doc_view::source_at(map, content)?;
+        if (increasing && at < source) || (!increasing && at > source) {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    Some(item.start + concat_doc::TickDur::new(low.min(item.len.get())))
+}
+
 fn segment_word_timings(segment: &Segment, speed: f64) -> Vec<concat_doc::captions::WordTiming> {
     let mut words = concat_doc::captions::untimed(&segment.text);
     if words.len() != segment.words.len() {

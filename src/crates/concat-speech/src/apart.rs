@@ -32,6 +32,16 @@ use crate::transcribe::{Segment, TranscribeRequest, Transcriber};
 /// The transcription job, as the worker table names it.
 pub struct Transcribe;
 
+/// Several windows in one worker, so long caption tracks load Whisper once.
+pub struct TranscribeBatch;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct BatchOrder {
+    pub config: PathBuf,
+    pub data: PathBuf,
+    pub requests: Vec<TranscribeRequest>,
+}
+
 /// What a worker needs to hear a clip: where the models are, and what to
 /// hear.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -46,6 +56,45 @@ pub struct Order {
 
 /// Raised by [`cancel`], read by the run in flight.
 static CANCEL: AtomicBool = AtomicBool::new(false);
+static BATCH_CANCEL: AtomicBool = AtomicBool::new(false);
+
+impl concat_worker::Job for TranscribeBatch {
+    const NAME: &'static str = "transcribe-batch";
+    type Request = BatchOrder;
+    type Progress = JobStage;
+    type Output = Vec<Result<Vec<Segment>, String>>;
+
+    fn run(order: BatchOrder, context: &Context<JobStage>) -> Result<Self::Output, Halt> {
+        let dirs = AppDirs { config: order.config, data: order.data };
+        let transcriber = Arc::new(Transcriber::new());
+        let watch = {
+            let transcriber = Arc::clone(&transcriber);
+            let flag = context.cancel_handle();
+            std::thread::Builder::new().name("concat transcribe cancel".into()).spawn(move || {
+                while Arc::strong_count(&transcriber) > 1 {
+                    if flag.load(Ordering::Relaxed) { transcriber.cancel(); return; }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            }).ok()
+        };
+        let report = context.reporter();
+        let mut outcomes = Vec::with_capacity(order.requests.len());
+        for request in &order.requests {
+            if context.cancelled() { break; }
+            let report = Arc::clone(&report);
+            match transcriber.transcribe(&dirs, request, move |stage| report(&stage)) {
+                Ok(segments) => outcomes.push(Ok(segments)),
+                Err(Halt::Cancelled) => return Err(Halt::Cancelled),
+                Err(Halt::Failed(error)) => outcomes.push(Err(error)),
+            }
+        }
+        drop(transcriber);
+        if let Some(watch) = watch { let _ = watch.join(); }
+        if context.cancelled() { Err(Halt::Cancelled) } else { Ok(outcomes) }
+    }
+
+    fn quiet(_last: Option<&JobStage>) -> Duration { Duration::from_secs(15 * 60) }
+}
 
 impl concat_worker::Job for Transcribe {
     const NAME: &'static str = "transcribe";
@@ -125,4 +174,23 @@ pub fn transcribe(
 /// Stops the transcription running in a worker, if one is.
 pub fn cancel() {
     CANCEL.store(true, Ordering::Relaxed);
+    BATCH_CANCEL.store(true, Ordering::Relaxed);
+}
+
+/// Hears a set of source windows in one worker, reusing its loaded model.
+pub fn transcribe_batch(
+    program: &Path,
+    dirs: &AppDirs,
+    requests: &[TranscribeRequest],
+    mut progress: impl FnMut(JobStage),
+) -> Option<Result<Vec<Result<Vec<Segment>, String>>, Halt>> {
+    BATCH_CANCEL.store(false, Ordering::Relaxed);
+    let order = BatchOrder { config: dirs.config.clone(), data: dirs.data.clone(), requests: requests.to_vec() };
+    let heard = concat_worker::run::<TranscribeBatch>(program, &order, &Policy::once(), &BATCH_CANCEL, |event| {
+        if let Event::Progress(stage) = event { progress(stage); }
+    })?;
+    Some(heard.map_err(|halt| match halt {
+        Halt::Failed(why) if why.contains("stopped each time") => Halt::Failed(format!("The transcription stopped unexpectedly. A smaller model may get through: {why}")),
+        other => other,
+    }))
 }
