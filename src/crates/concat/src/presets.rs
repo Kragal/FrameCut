@@ -346,8 +346,8 @@ fn caption_preset_text(
     };
     put("content", Value::String(name.to_owned()));
     put("fontFamily", Value::String(title.font_family.clone()));
-    put("fontSize", Value::Float(title.font_size as f64));
-    put("fontWeight", Value::Float(title.font_weight as f64));
+    put("fontSize", Value::Float(title.font_size));
+    put("fontWeight", Value::Float(title.font_weight));
     put("italic", Value::Boolean(title.italic));
     put(
         "textCase",

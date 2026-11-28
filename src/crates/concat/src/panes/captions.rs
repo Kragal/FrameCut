@@ -252,11 +252,11 @@ impl CaptionsPane {
                         .filter_map(|selected| {
                             let selected_item = doc_view::parse(selected)?;
                             let clip = studio.clip(selected)?;
-                            if !studio
+                            if studio
                                 .doc()
                                 .lanes
                                 .get(clip.lane)
-                                .is_some_and(|lane| lane.captions.is_some())
+                                .is_none_or(|lane| lane.captions.is_none())
                                 || (enabled && !concat_doc::captions::supports_karaoke(clip))
                             {
                                 return None;
@@ -308,11 +308,11 @@ impl CaptionsPane {
                 let (base, font) = caption_base(studio);
                 let look = concat_host::captions::caption_look(self.look(), base.as_ref());
                 if scope == 2 {
-                    if !studio
+                    if studio
                         .doc()
                         .lanes
                         .get(lane)
-                        .is_some_and(|lane| lane.captions.is_some())
+                        .is_none_or(|lane| lane.captions.is_none())
                     {
                         studio.notify(&t("captions.selectCaptionLane"), true);
                         return;
@@ -337,11 +337,11 @@ impl CaptionsPane {
                         let target = doc_view::parse(&id)?;
                         let clip = studio.clip(&id)?;
                         if scope == 1
-                            && !studio
+                            && studio
                                 .doc()
                                 .lanes
                                 .get(clip.lane)
-                                .is_some_and(|lane| lane.captions.is_some())
+                                .is_none_or(|lane| lane.captions.is_none())
                         {
                             return None;
                         }
