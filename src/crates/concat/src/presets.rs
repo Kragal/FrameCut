@@ -282,6 +282,126 @@ pub fn dir(dirs: &AppDirs) -> PathBuf {
     dirs.config.join("text-presets")
 }
 
+/// Save a caption preset beside the user's other reusable text looks.
+pub fn save_caption(
+    dirs: &AppDirs,
+    name: &str,
+    style: &Title,
+    offset_y: f64,
+) -> Result<TextPreset, String> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 80 {
+        return Err("Enter a preset name up to 80 characters long.".into());
+    }
+    let slug: String = name
+        .chars()
+        .filter_map(|ch| {
+            if ch.is_ascii_alphanumeric() {
+                Some(ch.to_ascii_lowercase())
+            } else if ch.is_whitespace() || ch == '-' || ch == '_' {
+                Some('-')
+            } else {
+                None
+            }
+        })
+        .collect::<String>()
+        .split('-')
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    let slug = if slug.is_empty() { "caption" } else { &slug };
+    let folder = dir(dirs);
+    std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+    let mut suffix = 1_u32;
+    let (id, path) = loop {
+        let id = format!("framecut.user-caption.{slug}-{suffix}");
+        let path = folder.join(format!("{id}.toml"));
+        if !path.exists() {
+            break (id, path);
+        }
+        suffix = suffix.saturating_add(1);
+    };
+    let text = caption_preset_text(&id, name, style, offset_y)
+        .map_err(|error| error.to_string())?;
+    std::fs::write(&path, text).map_err(|error| error.to_string())?;
+    parse(&std::fs::read_to_string(&path).map_err(|error| error.to_string())?, Some(&folder))
+        .map(|(_, preset)| preset)
+        .ok_or_else(|| "The saved caption preset could not be read.".into())
+}
+
+fn caption_preset_text(
+    id: &str,
+    name: &str,
+    title: &Title,
+    offset_y: f64,
+) -> Result<String, toml::ser::Error> {
+    use toml::Value;
+    let color = |color: Color| format!("#{:02x}{:02x}{:02x}", color.r, color.g, color.b);
+    let mut style = toml::map::Map::new();
+    let mut put = |key: &str, value: Value| {
+        style.insert(key.into(), value);
+    };
+    put("content", Value::String(name.to_owned()));
+    put("fontFamily", Value::String(title.font_family.clone()));
+    put("fontSize", Value::Float(title.font_size as f64));
+    put("fontWeight", Value::Float(title.font_weight as f64));
+    put("italic", Value::Boolean(title.italic));
+    put(
+        "textCase",
+        Value::String(
+            match &title.case {
+                TextCase::Upper => "upper",
+                TextCase::Lower => "lower",
+                TextCase::Sentence => "sentence",
+                TextCase::Original | TextCase::Unknown(_) => "original",
+            }
+            .into(),
+        ),
+    );
+    put("underline", Value::Boolean(title.underline));
+    put("strikethrough", Value::Boolean(title.strikethrough));
+    put("color", Value::String(color(title.color)));
+    let align = match &title.align {
+        TextAlign::Left => "left",
+        TextAlign::Center | TextAlign::Unknown(_) => "center",
+        TextAlign::Right => "right",
+    };
+    put("align", Value::String(align.into()));
+    put("opacity", Value::Float(title.opacity));
+    put("strokeWidth", Value::Float(title.stroke_width));
+    put("strokeColor", Value::String(color(title.stroke_color)));
+    put("shadow", Value::Boolean(title.shadow));
+    if let Some(plate) = title.plate {
+        put("background", Value::String(color(plate)));
+    }
+    put("backgroundRadius", Value::Float(title.plate_radius));
+    put("backgroundPaddingX", Value::Float(title.plate_padding_x));
+    put("backgroundPaddingY", Value::Float(title.plate_padding_y));
+    put("lineHeight", Value::Float(title.line_height));
+    put("tracking", Value::Float(title.tracking));
+    put("maxWidth", Value::Float(title.max_width));
+    put("maxHeight", Value::Float(title.max_height));
+    if let Some(karaoke) = &title.karaoke {
+        let mut values = toml::map::Map::new();
+        values.insert("enabled".into(), Value::Boolean(karaoke.enabled));
+        values.insert("active".into(), Value::String(color(karaoke.active)));
+        values.insert("normal".into(), Value::String(color(karaoke.normal)));
+        values.insert(
+            "visibleWords".into(),
+            Value::Integer(i64::from(karaoke.visible_words)),
+        );
+        put("karaoke", Value::Table(values));
+    }
+    let mut root = toml::map::Map::new();
+    root.insert("id".into(), Value::String(id.into()));
+    root.insert("name".into(), Value::String(name.into()));
+    root.insert("language".into(), Value::String("Latin".into()));
+    root.insert("sample".into(), Value::String("Aa".into()));
+    root.insert("offsetY".into(), Value::Float(offset_y));
+    root.insert("style".into(), Value::Table(style));
+    toml::to_string(&Value::Table(root))
+}
+
 /// The presets that ship with the app: the files under text-presets/,
 /// embedded at build time (see build.rs), read exactly as a user's are.
 /// In the order their files ask for, then by name.
@@ -564,6 +684,32 @@ mod tests {
         assert_eq!(karaoke.visible_words, 1);
         assert_eq!(karaoke.active, Color::rgb(255, 220, 0));
         assert_eq!(karaoke.normal, Color::WHITE);
+    }
+
+    #[test]
+    fn a_saved_caption_preset_roundtrips_look_and_karaoke() {
+        let title = Title {
+            font_family: "Hanken Grotesk".into(),
+            font_size: 0.075,
+            color: Color::rgb(240, 230, 220),
+            karaoke: Some(Karaoke {
+                enabled: true,
+                active: Color::rgb(12, 34, 56),
+                normal: Color::WHITE,
+                visible_words: 2,
+            }),
+            ..Title::default()
+        };
+        let file = caption_preset_text("framecut.user-caption.test-1", "Test look", &title, 0.25)
+            .expect("serializes");
+        let (_, preset) = parse(&file, None).expect("saved preset parses");
+        assert_eq!(preset.name, "Test look");
+        assert_eq!(preset.offset_y, Some(0.25));
+        assert_eq!(preset.style.font_size, 0.075);
+        let karaoke = preset.style.karaoke.expect("karaoke is saved");
+        assert!(karaoke.enabled);
+        assert_eq!(karaoke.active, Color::rgb(12, 34, 56));
+        assert_eq!(karaoke.visible_words, 2);
     }
 
     /// A preset can give some of its words a look of their own, written

@@ -1106,5 +1106,9 @@
   "captions.applyKaraokeSelected": "Aplicar a los subtítulos seleccionados",
   "captions.applyStyleAll": "Aplicar el estilo a toda la pista",
   "captions.applyStyleCurrent": "Aplicar al subtítulo actual",
-  "captions.applyStyleSelected": "Aplicar a los subtítulos seleccionados"
+  "captions.applyStyleSelected": "Aplicar a los subtítulos seleccionados",
+  "captions.presetName": "Nombre de la plantilla",
+  "captions.saveStyle": "Guardar y reutilizar",
+  "captions.styleSaved": "Plantilla de subtítulos guardada y seleccionada",
+  "captions.styleSaveFailed": "No se pudo guardar la plantilla: {0}"
 }

@@ -57,6 +57,8 @@ pub enum CaptionsMsg {
     KaraokeStyle(String, bool, String, String, String, i32),
     /// Apply the chosen text preset and placement at the requested caption scope.
     ApplyStyle(String, i32),
+    /// Save the current caption look for reuse in the local preset shelf.
+    SaveStyle(String),
     /// A clip's menu: the sheet on that clip's voice.
     OpenOnClip(String),
     Close,
@@ -365,6 +367,39 @@ impl CaptionsPane {
                     studio.apply(Command::Batch { commands });
                 } else if scope == 1 {
                     studio.notify(&t("captions.selectCaptionLane"), true);
+                }
+            }
+            CaptionsMsg::SaveStyle(name) => {
+                let (title, _) = caption_base(studio);
+                let mut title = title.unwrap_or_default();
+                if title.karaoke.is_none() {
+                    let prefs = &studio.prefs.caption_karaoke;
+                    title.karaoke = Some(concat_doc::captions::Karaoke {
+                        enabled: prefs.enabled,
+                        active: doc_view::parse_hex(&prefs.active_color)
+                            .unwrap_or(concat_doc::model::Color::rgb(255, 220, 0)),
+                        normal: doc_view::parse_hex(&prefs.normal_color)
+                            .unwrap_or(concat_doc::model::Color::WHITE),
+                        visible_words: prefs.visible_words.min(100),
+                    });
+                }
+                match crate::presets::save_caption(
+                    &studio.host.dirs,
+                    &name,
+                    &title,
+                    self.look().0,
+                ) {
+                    Ok(preset) => {
+                        let id = preset.id.clone();
+                        studio.text_presets = crate::presets::all(&studio.host.dirs);
+                        studio.prefs.caption_style = Some(id);
+                        studio.prefs.save(&studio.host.dirs);
+                        self.style_query.clear();
+                        self.message = t("captions.styleSaved");
+                    }
+                    Err(error) => {
+                        self.message = tf("captions.styleSaveFailed", &[&error]);
+                    }
                 }
             }
 

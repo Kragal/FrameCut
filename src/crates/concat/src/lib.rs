@@ -1770,6 +1770,10 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
             state.handle(Msg::Captions(CaptionsMsg::ApplyStyle(id.to_string(), scope)));
         }));
     app.global::<crate::ui::CaptionEditor>()
+        .on_save_style(on_window!(|state, name: SharedString| {
+            state.handle(Msg::Captions(CaptionsMsg::SaveStyle(name.to_string())));
+        }));
+    app.global::<crate::ui::CaptionEditor>()
         .on_apply(on_window!(
             |state,
              id: SharedString,

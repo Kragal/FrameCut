@@ -30,6 +30,7 @@ export global CaptionEditor {
     callback edit-word(id: string, index: int, expected: string, text: string, start: string, end: string);
     callback style(id: string, enabled: bool, active: string, normal: string, visible: string, scope: int);
     callback apply-style(id: string, scope: int);
+    callback save-style(name: string);
     callback apply(id: string, text: string, start: string, end: string);
 }
 
@@ -235,6 +236,7 @@ export component CaptionsForm inherits VerticalLayout {
     callback export-srt();
 
     property <bool> from-voice: root.data.from-voice;
+    property <string> preset-name;
 
     // The script being typed, held apart from `data.text` the way the Field
     // primitive holds its draft: a TextInput's binding is dropped on the
@@ -387,6 +389,14 @@ export component CaptionsForm inherits VerticalLayout {
                 label: I18n.t("captions.applyStyleAll");
                 enabled: root.data.edit-id != "";
                 clicked => { CaptionEditor.apply-style(root.data.edit-id, 2); }
+            }
+            DialogRow {
+                label: I18n.t("captions.presetName");
+                LineEdit { text <=> root.preset-name; }
+            }
+            Button {
+                label: I18n.t("captions.saveStyle");
+                clicked => { CaptionEditor.save-style(root.preset-name); }
             }
 
             DialogRow {

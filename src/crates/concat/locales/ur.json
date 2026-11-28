@@ -1106,5 +1106,9 @@
   "captions.applyKaraokeSelected": "Apply to selected captions",
   "captions.applyStyleAll": "Apply style to the entire track",
   "captions.applyStyleCurrent": "Apply to current caption",
-  "captions.applyStyleSelected": "Apply to selected captions"
+  "captions.applyStyleSelected": "Apply to selected captions",
+  "captions.presetName": "Preset name",
+  "captions.saveStyle": "Save and reuse",
+  "captions.styleSaved": "Caption preset saved and selected",
+  "captions.styleSaveFailed": "Could not save the preset: {0}"
 }
