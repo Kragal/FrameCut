@@ -48,7 +48,7 @@
   "captions.noStylesMatch": "Nenhum estilo corresponde",
   "captions.noSubtitlesInFile": "O arquivo não tem legendas",
   "captions.noVoiceOnTimeline": "Nenhum clipe na linha do tempo tem som",
-  "captions.noWordTiming": "Unaligned word: enter its real start and end. SRT has no word timing.",
+  "captions.noWordTiming": "Unaligned word: enter its real start and end. This subtitle has no automatic word timing.",
   "captions.normalColor": "Normal color (#RRGGBB)",
   "captions.nothingSaidClip": "Nada foi dito nesse clipe",
   "captions.nothingToCaptionYet": "Ainda não há nada para legendar",
@@ -1100,5 +1100,8 @@
   "voices.styles": "Estilos",
   "voices.stylesHint": "Um estilo é uma voz com efeitos. Escolha um para escrever com ele: os efeitos vão para o clipe de fala, onde você pode mudá-los.",
   "voices.voices": "Vozes",
-  "voices.yours": "Suas vozes"
+  "voices.yours": "Suas vozes",
+  "captions.applyKaraokeAll": "Apply to all captions on this track",
+  "captions.selectCaptionLane": "Select a caption on a caption track",
+  "captions.applyKaraokeSelected": "Apply to selected captions"
 }

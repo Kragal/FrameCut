@@ -48,7 +48,7 @@
   "captions.noStylesMatch": "Eşleşen stil yok",
   "captions.noSubtitlesInFile": "Dosyada altyazı yok",
   "captions.noVoiceOnTimeline": "Zaman çizelgesinde sesi olan klip yok",
-  "captions.noWordTiming": "Unaligned word: enter its real start and end. SRT has no word timing.",
+  "captions.noWordTiming": "Unaligned word: enter its real start and end. This subtitle has no automatic word timing.",
   "captions.normalColor": "Normal color (#RRGGBB)",
   "captions.nothingSaidClip": "O klipte hiçbir şey söylenmedi",
   "captions.nothingToCaptionYet": "Nothing to caption yet",
@@ -1100,5 +1100,8 @@
   "voices.styles": "Stiller",
   "voices.stylesHint": "Stil, efekt uygulanmış bir sestir. Onunla yazmak için birini seçin: efektler konuşma klibine eklenir, orada değiştirebilirsiniz.",
   "voices.voices": "Ses tonları",
-  "voices.yours": "Sizin sesleriniz"
+  "voices.yours": "Sizin sesleriniz",
+  "captions.applyKaraokeAll": "Apply to all captions on this track",
+  "captions.selectCaptionLane": "Select a caption on a caption track",
+  "captions.applyKaraokeSelected": "Apply to selected captions"
 }

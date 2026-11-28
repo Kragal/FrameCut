@@ -48,7 +48,7 @@
   "captions.noStylesMatch": "Không có kiểu nào khớp",
   "captions.noSubtitlesInFile": "Tệp không có phụ đề",
   "captions.noVoiceOnTimeline": "Không có clip nào trên dòng thời gian có âm thanh",
-  "captions.noWordTiming": "Unaligned word: enter its real start and end. SRT has no word timing.",
+  "captions.noWordTiming": "Unaligned word: enter its real start and end. This subtitle has no automatic word timing.",
   "captions.normalColor": "Normal color (#RRGGBB)",
   "captions.nothingSaidClip": "Không có lời nào trong clip đó",
   "captions.nothingToCaptionYet": "Chưa có gì để tạo phụ đề",
@@ -1100,5 +1100,8 @@
   "voices.styles": "Phong cách",
   "voices.stylesHint": "Phong cách là một giọng có hiệu ứng. Chọn một phong cách để viết bằng nó: hiệu ứng được đặt lên clip giọng nói, nơi bạn có thể thay đổi.",
   "voices.voices": "Giọng nói",
-  "voices.yours": "Giọng của bạn"
+  "voices.yours": "Giọng của bạn",
+  "captions.applyKaraokeAll": "Apply to all captions on this track",
+  "captions.selectCaptionLane": "Select a caption on a caption track",
+  "captions.applyKaraokeSelected": "Apply to selected captions"
 }

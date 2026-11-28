@@ -48,7 +48,7 @@
   "captions.noStylesMatch": "Nessuno stile corrisponde",
   "captions.noSubtitlesInFile": "Il file non contiene sottotitoli",
   "captions.noVoiceOnTimeline": "Nessuna clip nella timeline ha audio",
-  "captions.noWordTiming": "Unaligned word: enter its real start and end. SRT has no word timing.",
+  "captions.noWordTiming": "Unaligned word: enter its real start and end. This subtitle has no automatic word timing.",
   "captions.normalColor": "Normal color (#RRGGBB)",
   "captions.nothingSaidClip": "In quella clip non è stato detto nulla",
   "captions.nothingToCaptionYet": "Nothing to caption yet",
@@ -1100,5 +1100,8 @@
   "voices.styles": "Stili",
   "voices.stylesHint": "Uno stile è una voce con effetti. Scegline uno per scrivere con esso: gli effetti vanno sulla clip vocale, dove puoi cambiarli.",
   "voices.voices": "Voci",
-  "voices.yours": "Le tue voci"
+  "voices.yours": "Le tue voci",
+  "captions.applyKaraokeAll": "Apply to all captions on this track",
+  "captions.selectCaptionLane": "Select a caption on a caption track",
+  "captions.applyKaraokeSelected": "Apply to selected captions"
 }

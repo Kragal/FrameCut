@@ -48,7 +48,7 @@
   "captions.noStylesMatch": "Uyğun üslub yoxdur",
   "captions.noSubtitlesInFile": "Faylda subtitr yoxdur",
   "captions.noVoiceOnTimeline": "Zaman xəttində səsi olan klip yoxdur",
-  "captions.noWordTiming": "Unaligned word: enter its real start and end. SRT has no word timing.",
+  "captions.noWordTiming": "Unaligned word: enter its real start and end. This subtitle has no automatic word timing.",
   "captions.normalColor": "Normal color (#RRGGBB)",
   "captions.nothingSaidClip": "Bu klipdə heç nə deyilməyib",
   "captions.nothingToCaptionYet": "Hələ subtitr ediləcək heç nə yoxdur",
@@ -1100,5 +1100,8 @@
   "voices.styles": "Üslublar",
   "voices.stylesHint": "Üslub effektləri olan səsdir. Onunla yazmaq üçün birini seçin: effektlər nitq klipinə düşür və orada dəyişə bilərsiniz.",
   "voices.voices": "Səslər",
-  "voices.yours": "Sizin səsləriniz"
+  "voices.yours": "Sizin səsləriniz",
+  "captions.applyKaraokeAll": "Apply to all captions on this track",
+  "captions.selectCaptionLane": "Select a caption on a caption track",
+  "captions.applyKaraokeSelected": "Apply to selected captions"
 }

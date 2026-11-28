@@ -48,7 +48,7 @@
   "captions.noStylesMatch": "لا توجد أنماط مطابقة",
   "captions.noSubtitlesInFile": "لا يحتوي الملف على ترجمات",
   "captions.noVoiceOnTimeline": "لا يوجد مقطع بصوت في المخطط الزمني",
-  "captions.noWordTiming": "Unaligned word: enter its real start and end. SRT has no word timing.",
+  "captions.noWordTiming": "Unaligned word: enter its real start and end. This subtitle has no automatic word timing.",
   "captions.normalColor": "Normal color (#RRGGBB)",
   "captions.nothingSaidClip": "لم يُقَل شيء في ذلك المقطع",
   "captions.nothingToCaptionYet": "لا يوجد ما يُضاف له تسميات توضيحية بعد",
@@ -1100,5 +1100,8 @@
   "voices.styles": "الأنماط",
   "voices.stylesHint": "النمط صوت عليه مؤثرات. اختر واحدًا لتكتب به: توضع المؤثرات على مقطع الكلام، حيث يمكنك تغييرها.",
   "voices.voices": "الأصوات البشرية",
-  "voices.yours": "أصواتك"
+  "voices.yours": "أصواتك",
+  "captions.applyKaraokeAll": "Apply to all captions on this track",
+  "captions.selectCaptionLane": "Select a caption on a caption track",
+  "captions.applyKaraokeSelected": "Apply to selected captions"
 }

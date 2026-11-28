@@ -48,7 +48,7 @@
   "captions.noStylesMatch": "کوئی اسٹائل مماثل نہیں",
   "captions.noSubtitlesInFile": "اس فائل میں کوئی سب ٹائٹل نہیں",
   "captions.noVoiceOnTimeline": "ٹائم لائن پر کسی کلپ میں آواز نہیں",
-  "captions.noWordTiming": "Unaligned word: enter its real start and end. SRT has no word timing.",
+  "captions.noWordTiming": "Unaligned word: enter its real start and end. This subtitle has no automatic word timing.",
   "captions.normalColor": "Normal color (#RRGGBB)",
   "captions.nothingSaidClip": "اس کلپ میں کچھ نہیں بولا گیا",
   "captions.nothingToCaptionYet": "ابھی کیپشن کے لیے کچھ نہیں",
@@ -1100,5 +1100,8 @@
   "voices.styles": "انداز",
   "voices.stylesHint": "انداز ایفیکٹس والی صوت ہے۔ اس میں لکھنے کے لیے کوئی ایک چنیں: ایفیکٹس تقریر کی کلپ پر لگتے ہیں، جہاں آپ انہیں بدل سکتے ہیں۔",
   "voices.voices": "صوتیں",
-  "voices.yours": "آپ کی صوتیں"
+  "voices.yours": "آپ کی صوتیں",
+  "captions.applyKaraokeAll": "Apply to all captions on this track",
+  "captions.selectCaptionLane": "Select a caption on a caption track",
+  "captions.applyKaraokeSelected": "Apply to selected captions"
 }

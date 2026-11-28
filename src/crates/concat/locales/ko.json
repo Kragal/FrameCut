@@ -48,7 +48,7 @@
   "captions.noStylesMatch": "일치하는 스타일 없음",
   "captions.noSubtitlesInFile": "파일에 자막이 없습니다",
   "captions.noVoiceOnTimeline": "타임라인에 소리가 있는 클립이 없습니다",
-  "captions.noWordTiming": "Unaligned word: enter its real start and end. SRT has no word timing.",
+  "captions.noWordTiming": "Unaligned word: enter its real start and end. This subtitle has no automatic word timing.",
   "captions.normalColor": "Normal color (#RRGGBB)",
   "captions.nothingSaidClip": "그 클립에는 말소리가 없습니다",
   "captions.nothingToCaptionYet": "Nothing to caption yet",
@@ -1100,5 +1100,8 @@
   "voices.styles": "스타일",
   "voices.stylesHint": "스타일은 효과가 걸린 목소리입니다. 하나를 고르면 그 목소리로 씁니다. 효과는 음성 클립에 들어가며 거기서 바꿀 수 있습니다.",
   "voices.voices": "목소리",
-  "voices.yours": "내 목소리"
+  "voices.yours": "내 목소리",
+  "captions.applyKaraokeAll": "Apply to all captions on this track",
+  "captions.selectCaptionLane": "Select a caption on a caption track",
+  "captions.applyKaraokeSelected": "Apply to selected captions"
 }

@@ -54,7 +54,7 @@ pub enum CaptionsMsg {
     /// Correct a word, with the phrase snapshot guarding stale events.
     WordEdit(String, i32, String, String, String, String),
     /// Enable and configure the first karaoke effect.
-    KaraokeStyle(String, bool, String, String, String),
+    KaraokeStyle(String, bool, String, String, String, i32),
     /// A clip's menu: the sheet on that clip's voice.
     OpenOnClip(String),
     Close,
@@ -189,7 +189,7 @@ impl CaptionsPane {
                     end,
                 });
             }
-            CaptionsMsg::KaraokeStyle(id, enabled, active, normal, visible) => {
+            CaptionsMsg::KaraokeStyle(id, enabled, active, normal, visible, scope) => {
                 let Some(clip) = studio.clip(&id) else {
                     return;
                 };
@@ -211,12 +211,75 @@ impl CaptionsPane {
                 if title.words.is_empty() {
                     title.words = concat_doc::captions::untimed(&title.content);
                 }
-                title.karaoke = Some(concat_doc::captions::Karaoke {
+                let karaoke = concat_doc::captions::Karaoke {
                     enabled,
                     active,
                     normal,
                     visible_words,
-                });
+                };
+                if scope == 2 {
+                    let Some(item) = doc_view::parse(&id) else {
+                        return;
+                    };
+                    let Some(lane) = studio.doc().items.get(item).map(|item| item.lane) else {
+                        return;
+                    };
+                    let Some(mut look) = studio
+                        .doc()
+                        .lanes
+                        .get(lane)
+                        .and_then(|lane| lane.captions.clone())
+                    else {
+                        studio.notify(&t("captions.selectCaptionLane"), true);
+                        return;
+                    };
+                    look.title.karaoke = Some(karaoke);
+                    save_karaoke_prefs(studio, enabled, active, normal, visible_words);
+                    studio.apply(Command::SetCaptionLook {
+                        lane,
+                        look: Some(look),
+                    });
+                    return;
+                }
+                if scope == 1 {
+                    let commands = studio
+                        .selection
+                        .iter()
+                        .filter_map(|selected| {
+                            let selected_item = doc_view::parse(selected)?;
+                            let clip = studio.clip(selected)?;
+                            if !studio
+                                .doc()
+                                .lanes
+                                .get(clip.lane)
+                                .is_some_and(|lane| lane.captions.is_some())
+                                || (enabled && !concat_doc::captions::supports_karaoke(clip))
+                            {
+                                return None;
+                            }
+                            let concat_doc::model::Content::Title(mut selected_title) =
+                                clip.content.clone()
+                            else {
+                                return None;
+                            };
+                            selected_title.karaoke = Some(karaoke.clone());
+                            Some(Command::UpdateClip {
+                                item: selected_item,
+                                patch: concat_doc::commands::ItemPatch {
+                                    title: Some(selected_title),
+                                    ..Default::default()
+                                },
+                            })
+                        })
+                        .collect::<Vec<_>>();
+                    if !commands.is_empty() {
+                        save_karaoke_prefs(studio, enabled, active, normal, visible_words);
+                        studio.apply(Command::Batch { commands });
+                    }
+                    return;
+                }
+                title.karaoke = Some(karaoke);
+                save_karaoke_prefs(studio, enabled, active, normal, visible_words);
                 let Some(item) = doc_view::parse(&id) else {
                     return;
                 };
@@ -779,7 +842,9 @@ impl CaptionsPane {
             .map(|source| source.label.into())
             .collect();
         let english_only = self.english_only(studio);
-        let selected = studio.sole_selection();
+        let selected = studio
+            .sole_selection()
+            .or_else(|| studio.selection.first().cloned());
         let editable = selected
             .as_deref()
             .and_then(|id| studio.clip(id))
@@ -825,9 +890,16 @@ impl CaptionsPane {
         };
         let style = editable
             .and_then(|(_, title)| title.karaoke.clone())
-            .unwrap_or_else(|| concat_doc::captions::Karaoke {
-                enabled: false,
-                ..Default::default()
+            .unwrap_or_else(|| {
+                let prefs = &studio.prefs.caption_karaoke;
+                concat_doc::captions::Karaoke {
+                    enabled: prefs.enabled,
+                    active: doc_view::parse_hex(&prefs.active_color)
+                        .unwrap_or(concat_doc::model::Color::rgb(255, 220, 0)),
+                    normal: doc_view::parse_hex(&prefs.normal_color)
+                        .unwrap_or(concat_doc::model::Color::WHITE),
+                    visible_words: prefs.visible_words.min(100),
+                }
             });
         let hex = |c: concat_doc::model::Color| format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b);
         CaptionsSheetData {
@@ -908,6 +980,22 @@ impl CaptionsPane {
             message: self.message.as_str().into(),
         }
     }
+}
+
+fn save_karaoke_prefs(
+    studio: &mut Studio,
+    enabled: bool,
+    active: concat_doc::model::Color,
+    normal: concat_doc::model::Color,
+    visible_words: u32,
+) {
+    studio.prefs.caption_karaoke = crate::prefs::CaptionKaraokePrefs {
+        enabled,
+        active_color: format!("#{:02x}{:02x}{:02x}", active.r, active.g, active.b),
+        normal_color: format!("#{:02x}{:02x}{:02x}", normal.r, normal.g, normal.b),
+        visible_words,
+    };
+    studio.prefs.save(&studio.host.dirs);
 }
 
 /// English, as the language list names it.
@@ -1130,21 +1218,36 @@ fn caption_base(studio: &Studio) -> (Option<Title>, Option<Command>) {
         .as_deref()
         .filter(|id| *id != "default")
         .and_then(|id| studio.text_presets.iter().find(|preset| preset.id == id));
-    match picked {
+    let (mut title, font) = match picked {
         Some(preset) => (
             Some(preset.style.clone()),
             crate::presets::install_font(&studio.host.dirs, preset)
                 .map(|(family, path)| Command::AddFont { family, path }),
         ),
         None => (
-            studio
-                .prefs
-                .title_look
-                .as_ref()
-                .map(crate::prefs::TitleLook::to_title),
+            Some(studio.prefs.title_look.as_ref().map_or_else(
+                || Title {
+                    font_family: "Hanken Grotesk".to_owned(),
+                    font_weight: 600.0,
+                    ..Title::default()
+                },
+                crate::prefs::TitleLook::to_title,
+            )),
             None,
         ),
+    };
+    if let Some(title) = &mut title {
+        let prefs = &studio.prefs.caption_karaoke;
+        title.karaoke = Some(concat_doc::captions::Karaoke {
+            enabled: prefs.enabled,
+            active: doc_view::parse_hex(&prefs.active_color)
+                .unwrap_or(concat_doc::model::Color::rgb(255, 220, 0)),
+            normal: doc_view::parse_hex(&prefs.normal_color)
+                .unwrap_or(concat_doc::model::Color::WHITE),
+            visible_words: prefs.visible_words.min(100),
+        });
     }
+    (title, font)
 }
 
 /// The preset the sheet shows as picked: the one remembered, while it is

@@ -48,7 +48,7 @@
   "captions.noStylesMatch": "沒有符合的樣式",
   "captions.noSubtitlesInFile": "此檔案中沒有字幕",
   "captions.noVoiceOnTimeline": "時間軸上沒有帶聲音的片段",
-  "captions.noWordTiming": "Unaligned word: enter its real start and end. SRT has no word timing.",
+  "captions.noWordTiming": "Unaligned word: enter its real start and end. This subtitle has no automatic word timing.",
   "captions.normalColor": "Normal color (#RRGGBB)",
   "captions.nothingSaidClip": "該片段中沒有語音",
   "captions.nothingToCaptionYet": "尚無可加上字幕的內容",
@@ -1100,5 +1100,8 @@
   "voices.styles": "風格",
   "voices.stylesHint": "風格就是加了效果的嗓音。選一個用它來寫：效果會加在語音片段上，之後可以修改。",
   "voices.voices": "嗓音",
-  "voices.yours": "你的嗓音"
+  "voices.yours": "你的嗓音",
+  "captions.applyKaraokeAll": "Apply to all captions on this track",
+  "captions.selectCaptionLane": "Select a caption on a caption track",
+  "captions.applyKaraokeSelected": "Apply to selected captions"
 }

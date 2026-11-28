@@ -48,7 +48,7 @@
   "captions.noStylesMatch": "هیچ سبکی مطابقت ندارد",
   "captions.noSubtitlesInFile": "این فایل هیچ زیرنویسی ندارد",
   "captions.noVoiceOnTimeline": "هیچ کلیپی در خط زمان صدا ندارد",
-  "captions.noWordTiming": "Unaligned word: enter its real start and end. SRT has no word timing.",
+  "captions.noWordTiming": "Unaligned word: enter its real start and end. This subtitle has no automatic word timing.",
   "captions.normalColor": "Normal color (#RRGGBB)",
   "captions.nothingSaidClip": "در آن کلیپ چیزی گفته نشده است",
   "captions.nothingToCaptionYet": "هنوز چیزی برای زیرنویس کردن وجود ندارد",
@@ -1100,5 +1100,8 @@
   "voices.styles": "سبک‌ها",
   "voices.stylesHint": "سبک، صدایی با افکت است. یکی را برای نوشتن انتخاب کنید: افکت‌ها روی کلیپ گفتار می‌نشینند و آنجا قابل تغییرند.",
   "voices.voices": "صداهای گوینده",
-  "voices.yours": "صداهای شما"
+  "voices.yours": "صداهای شما",
+  "captions.applyKaraokeAll": "Apply to all captions on this track",
+  "captions.selectCaptionLane": "Select a caption on a caption track",
+  "captions.applyKaraokeSelected": "Apply to selected captions"
 }

@@ -301,6 +301,10 @@ pub struct Preferences {
     /// The text preset captions are set in, by id; `None`, "default" and
     /// an id no longer on the list are the plain look.
     pub caption_style: Option<String>,
+    /// Karaoke defaults used for newly generated captions and the captions editor.
+    /// Older settings files omit this field and retain the plain-caption defaults.
+    #[serde(default)]
+    pub caption_karaoke: CaptionKaraokePrefs,
     /// The chosen speech model id.
     pub tts_model: Option<String>,
     /// The chosen voice id.
@@ -410,6 +414,28 @@ pub struct Preferences {
     /// What this run knows of the file; see [`OnDisk`].
     #[serde(skip)]
     disk: OnDisk,
+}
+
+/// Local, reusable karaoke settings. Stored separately from project titles so
+/// future captions inherit a consistent look without changing existing projects.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct CaptionKaraokePrefs {
+    pub enabled: bool,
+    pub active_color: String,
+    pub normal_color: String,
+    pub visible_words: u32,
+}
+
+impl Default for CaptionKaraokePrefs {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            active_color: "#ffdc00".into(),
+            normal_color: "#ffffff".into(),
+            visible_words: 3,
+        }
+    }
 }
 
 /// What a run knows of the settings file: how the settings stood when it
@@ -905,6 +931,15 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn older_settings_get_local_karaoke_defaults() {
+        let prefs: Preferences = serde_json::from_str("{}").unwrap();
+        assert!(!prefs.caption_karaoke.enabled);
+        assert_eq!(prefs.caption_karaoke.visible_words, 3);
+        assert_eq!(prefs.caption_karaoke.active_color, "#ffdc00");
+        assert_eq!(prefs.caption_karaoke.normal_color, "#ffffff");
+    }
 
     /// A kept look comes back as the title it was kept from, through the
     /// settings file's own text; a file without one is no look.

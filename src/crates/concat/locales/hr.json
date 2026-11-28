@@ -48,7 +48,7 @@
   "captions.noStylesMatch": "Nijedan stil ne odgovara",
   "captions.noSubtitlesInFile": "Datoteka nema titlova",
   "captions.noVoiceOnTimeline": "Nijedan isječak na vremenskoj crti nema zvuk",
-  "captions.noWordTiming": "Unaligned word: enter its real start and end. SRT has no word timing.",
+  "captions.noWordTiming": "Unaligned word: enter its real start and end. This subtitle has no automatic word timing.",
   "captions.normalColor": "Normal color (#RRGGBB)",
   "captions.nothingSaidClip": "U tom klipu ništa nije rečeno",
   "captions.nothingToCaptionYet": "Još ništa za titlove",
@@ -1100,5 +1100,8 @@
   "voices.styles": "Stilovi",
   "voices.stylesHint": "Stil je glas s efektima. Odaberite jedan da biste njime pisali: efekti idu na govorni isječak, gdje ih možete mijenjati.",
   "voices.voices": "Glasovi",
-  "voices.yours": "Vaši glasovi"
+  "voices.yours": "Vaši glasovi",
+  "captions.applyKaraokeAll": "Apply to all captions on this track",
+  "captions.selectCaptionLane": "Select a caption on a caption track",
+  "captions.applyKaraokeSelected": "Apply to selected captions"
 }

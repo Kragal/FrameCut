@@ -48,7 +48,7 @@
   "captions.noStylesMatch": "אין סגנונות תואמים",
   "captions.noSubtitlesInFile": "אין כתוביות בקובץ",
   "captions.noVoiceOnTimeline": "אין בציר הזמן קליפ עם קול",
-  "captions.noWordTiming": "Unaligned word: enter its real start and end. SRT has no word timing.",
+  "captions.noWordTiming": "Unaligned word: enter its real start and end. This subtitle has no automatic word timing.",
   "captions.normalColor": "Normal color (#RRGGBB)",
   "captions.nothingSaidClip": "לא נאמר דבר בקליפ הזה",
   "captions.nothingToCaptionYet": "אין עדיין למה להוסיף כתוביות",
@@ -1100,5 +1100,8 @@
   "voices.styles": "סגנונות",
   "voices.stylesHint": "סגנון הוא קול עם אפקטים. בחרו אחד כדי לכתוב בו: האפקטים נוספים לקליפ הדיבור, ושם אפשר לשנות אותם.",
   "voices.voices": "קולות",
-  "voices.yours": "הקולות שלכם"
+  "voices.yours": "הקולות שלכם",
+  "captions.applyKaraokeAll": "Apply to all captions on this track",
+  "captions.selectCaptionLane": "Select a caption on a caption track",
+  "captions.applyKaraokeSelected": "Apply to selected captions"
 }

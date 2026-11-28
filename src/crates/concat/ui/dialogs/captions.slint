@@ -28,7 +28,7 @@ export global CaptionStyles {
 export global CaptionEditor {
     callback pick-word(index: int);
     callback edit-word(id: string, index: int, expected: string, text: string, start: string, end: string);
-    callback style(id: string, enabled: bool, active: string, normal: string, visible: string);
+    callback style(id: string, enabled: bool, active: string, normal: string, visible: string, scope: int);
     callback apply(id: string, text: string, start: string, end: string);
 }
 
@@ -205,7 +205,9 @@ component CaptionWordForm inherits VerticalLayout {
     DialogRow { label: I18n.t("captions.activeColor"); LineEdit { text <=> root.active; } }
     DialogRow { label: I18n.t("captions.normalColor"); LineEdit { text <=> root.normal; } }
     DialogRow { label: I18n.t("captions.visibleWords"); LineEdit { text <=> root.count; } }
-    Button { label: I18n.t("captions.applyKaraoke"); clicked => { CaptionEditor.style(root.data.edit-id, root.enabled, root.active, root.normal, root.count); } }
+    Button { label: I18n.t("captions.applyKaraoke"); clicked => { CaptionEditor.style(root.data.edit-id, root.enabled, root.active, root.normal, root.count, 0); } }
+    Button { label: I18n.t("captions.applyKaraokeSelected"); clicked => { CaptionEditor.style(root.data.edit-id, root.enabled, root.active, root.normal, root.count, 1); } }
+    Button { label: I18n.t("captions.applyKaraokeAll"); clicked => { CaptionEditor.style(root.data.edit-id, root.enabled, root.active, root.normal, root.count, 2); } }
 }
 
 /// The sheet's body on its own: the Library's Text page shows it in place

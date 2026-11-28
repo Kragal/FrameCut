@@ -1753,13 +1753,15 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
              enabled: bool,
              active: SharedString,
              normal: SharedString,
-             visible: SharedString| {
+             visible: SharedString,
+             scope: i32| {
                 state.handle(Msg::Captions(CaptionsMsg::KaraokeStyle(
                     id.to_string(),
                     enabled,
                     active.to_string(),
                     normal.to_string(),
                     visible.to_string(),
+                    scope,
                 )));
             }
         ));

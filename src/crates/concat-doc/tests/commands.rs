@@ -2559,16 +2559,26 @@ fn word_edit_roundtrips_and_is_one_undo_step() {
     );
     assert_eq!(m(&h), &before);
     let lane = item(&h, id).lane;
+    let mut look = CaptionLook::default();
+    look.title.karaoke = Some(concat_doc::captions::Karaoke {
+        enabled: false,
+        active: Color::rgb(12, 34, 56),
+        normal: Color::rgb(78, 90, 12),
+        visible_words: 2,
+    });
     exec(
         &mut h,
         Command::SetCaptionLook {
             lane,
-            look: Some(CaptionLook::default()),
+            look: Some(look),
         },
     );
     let Content::Title(title) = item(&h, id).content else {
         panic!()
     };
     assert_eq!(title.words[1].start, Some(dur(1.0)));
-    assert!(title.karaoke.is_some());
+    let karaoke = title.karaoke.expect("lane karaoke applies to every caption");
+    assert!(!karaoke.enabled);
+    assert_eq!(karaoke.active, Color::rgb(12, 34, 56));
+    assert_eq!(karaoke.visible_words, 2);
 }

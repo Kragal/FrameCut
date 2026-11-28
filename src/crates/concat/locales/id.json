@@ -48,7 +48,7 @@
   "captions.noStylesMatch": "Tidak ada gaya yang cocok",
   "captions.noSubtitlesInFile": "File ini tidak berisi subtitel",
   "captions.noVoiceOnTimeline": "Tidak ada klip bersuara di linimasa",
-  "captions.noWordTiming": "Unaligned word: enter its real start and end. SRT has no word timing.",
+  "captions.noWordTiming": "Unaligned word: enter its real start and end. This subtitle has no automatic word timing.",
   "captions.normalColor": "Normal color (#RRGGBB)",
   "captions.nothingSaidClip": "Tidak ada ucapan di klip itu",
   "captions.nothingToCaptionYet": "Belum ada yang bisa diberi subtitel",
@@ -1100,5 +1100,8 @@
   "voices.styles": "Gaya",
   "voices.stylesHint": "Gaya adalah suara dengan efek. Pilih satu untuk menulis dengannya: efeknya dipasang di klip ucapan, tempat kamu bisa mengubahnya.",
   "voices.voices": "Suara narator",
-  "voices.yours": "Suaramu"
+  "voices.yours": "Suaramu",
+  "captions.applyKaraokeAll": "Apply to all captions on this track",
+  "captions.selectCaptionLane": "Select a caption on a caption track",
+  "captions.applyKaraokeSelected": "Apply to selected captions"
 }

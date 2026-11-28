@@ -48,7 +48,7 @@
   "captions.noStylesMatch": "Nincs egyező stílus",
   "captions.noSubtitlesInFile": "A fájlban nincsenek feliratok",
   "captions.noVoiceOnTimeline": "Az idővonalon egyik klipnek sincs hangja",
-  "captions.noWordTiming": "Unaligned word: enter its real start and end. SRT has no word timing.",
+  "captions.noWordTiming": "Unaligned word: enter its real start and end. This subtitle has no automatic word timing.",
   "captions.normalColor": "Normal color (#RRGGBB)",
   "captions.nothingSaidClip": "Ebben a klipben senki nem beszél",
   "captions.nothingToCaptionYet": "Még nincs mit feliratozni",
@@ -1100,5 +1100,8 @@
   "voices.styles": "Stílusok",
   "voices.stylesHint": "A stílus egy hang effektekkel. Válassz egyet, hogy azzal írj: az effektek a beszédklipre kerülnek, ahol módosíthatod őket.",
   "voices.voices": "Hangok",
-  "voices.yours": "Saját hangok"
+  "voices.yours": "Saját hangok",
+  "captions.applyKaraokeAll": "Apply to all captions on this track",
+  "captions.selectCaptionLane": "Select a caption on a caption track",
+  "captions.applyKaraokeSelected": "Apply to selected captions"
 }

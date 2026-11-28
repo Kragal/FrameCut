@@ -48,7 +48,7 @@
   "captions.noStylesMatch": "Geen stijlen gevonden",
   "captions.noSubtitlesInFile": "Het bestand bevat geen ondertitels",
   "captions.noVoiceOnTimeline": "Geen clip op de tijdlijn heeft geluid",
-  "captions.noWordTiming": "Unaligned word: enter its real start and end. SRT has no word timing.",
+  "captions.noWordTiming": "Unaligned word: enter its real start and end. This subtitle has no automatic word timing.",
   "captions.normalColor": "Normal color (#RRGGBB)",
   "captions.nothingSaidClip": "Er wordt niets gezegd in die clip",
   "captions.nothingToCaptionYet": "Nog niets om te ondertitelen",
@@ -1100,5 +1100,8 @@
   "voices.styles": "Stijlen",
   "voices.stylesHint": "Een stijl is een stem met effecten. Kies er een om erin te schrijven: de effecten komen op de spraakclip, waar je ze kunt aanpassen.",
   "voices.voices": "Stemmen",
-  "voices.yours": "Jouw stemmen"
+  "voices.yours": "Jouw stemmen",
+  "captions.applyKaraokeAll": "Apply to all captions on this track",
+  "captions.selectCaptionLane": "Select a caption on a caption track",
+  "captions.applyKaraokeSelected": "Apply to selected captions"
 }

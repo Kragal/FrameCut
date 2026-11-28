@@ -48,7 +48,7 @@
   "captions.noStylesMatch": "Нет подходящих стилей",
   "captions.noSubtitlesInFile": "В файле нет субтитров",
   "captions.noVoiceOnTimeline": "На таймлайне нет клипов со звуком",
-  "captions.noWordTiming": "Unaligned word: enter its real start and end. SRT has no word timing.",
+  "captions.noWordTiming": "Unaligned word: enter its real start and end. This subtitle has no automatic word timing.",
   "captions.normalColor": "Normal color (#RRGGBB)",
   "captions.nothingSaidClip": "В этом клипе ничего не сказано",
   "captions.nothingToCaptionYet": "Пока нечего субтитровать",
@@ -1100,5 +1100,8 @@
   "voices.styles": "Стили",
   "voices.stylesHint": "Стиль — это голос с эффектами. Выберите стиль, чтобы писать им: эффекты лягут на речевой клип, где их можно изменить.",
   "voices.voices": "Голоса",
-  "voices.yours": "Ваши голоса"
+  "voices.yours": "Ваши голоса",
+  "captions.applyKaraokeAll": "Apply to all captions on this track",
+  "captions.selectCaptionLane": "Select a caption on a caption track",
+  "captions.applyKaraokeSelected": "Apply to selected captions"
 }

@@ -48,7 +48,7 @@
   "captions.noStylesMatch": "Brak pasujących stylów",
   "captions.noSubtitlesInFile": "Plik nie zawiera napisów",
   "captions.noVoiceOnTimeline": "Żaden klip na osi czasu nie ma dźwięku",
-  "captions.noWordTiming": "Unaligned word: enter its real start and end. SRT has no word timing.",
+  "captions.noWordTiming": "Unaligned word: enter its real start and end. This subtitle has no automatic word timing.",
   "captions.normalColor": "Normal color (#RRGGBB)",
   "captions.nothingSaidClip": "W tym klipie nic nie zostało powiedziane",
   "captions.nothingToCaptionYet": "Na razie nie ma czego podpisać",
@@ -1100,5 +1100,8 @@
   "voices.styles": "Style",
   "voices.stylesHint": "Styl to głos z efektami. Wybierz jeden, aby nim pisać: efekty trafią na klip mowy, gdzie możesz je zmienić.",
   "voices.voices": "Głosy",
-  "voices.yours": "Twoje głosy"
+  "voices.yours": "Twoje głosy",
+  "captions.applyKaraokeAll": "Apply to all captions on this track",
+  "captions.selectCaptionLane": "Select a caption on a caption track",
+  "captions.applyKaraokeSelected": "Apply to selected captions"
 }

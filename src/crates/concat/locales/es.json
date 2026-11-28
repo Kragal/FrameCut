@@ -48,7 +48,7 @@
   "captions.noStylesMatch": "Ningún estilo coincide",
   "captions.noSubtitlesInFile": "El archivo no tiene subtítulos",
   "captions.noVoiceOnTimeline": "Ningún clip de la línea de tiempo tiene sonido",
-  "captions.noWordTiming": "Palabra sin alinear: introduce su inicio y fin reales. SRT no contiene tiempos por palabra.",
+  "captions.noWordTiming": "Palabra sin alinear: introduce su inicio y fin reales. Este subtítulo no tiene tiempos automáticos por palabra.",
   "captions.normalColor": "Color normal (#RRGGBB)",
   "captions.nothingSaidClip": "No se dijo nada en ese clip",
   "captions.nothingToCaptionYet": "Todavía no hay nada que subtitular",
@@ -1100,5 +1100,8 @@
   "voices.styles": "Estilos",
   "voices.stylesHint": "Un estilo es una voz con efectos. Elige uno para escribir con él: los efectos van al clip de voz, donde puedes cambiarlos.",
   "voices.voices": "Voces",
-  "voices.yours": "Tus voces"
+  "voices.yours": "Tus voces",
+  "captions.applyKaraokeAll": "Aplicar a todos los subtítulos de esta pista",
+  "captions.selectCaptionLane": "Selecciona un subtítulo de una pista de subtítulos",
+  "captions.applyKaraokeSelected": "Aplicar a los subtítulos seleccionados"
 }

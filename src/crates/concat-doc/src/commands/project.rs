@@ -224,7 +224,13 @@ impl Ed<'_> {
                 if let Content::Title(title) = &item.content {
                     let mut restyled = look.title_for(title.content.clone(), title.runs.clone());
                     restyled.words = title.words.clone();
-                    restyled.karaoke = title.karaoke.clone();
+                    // A lane look is the explicit apply-to-all setting. A
+                    // lane without one keeps each title's saved karaoke data.
+                    restyled.karaoke = look
+                        .title
+                        .karaoke
+                        .clone()
+                        .or_else(|| title.karaoke.clone());
                     item.content = Content::Title(restyled);
                     item.picture.offset_y.value = look.offset_y;
                 }

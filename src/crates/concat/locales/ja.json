@@ -48,7 +48,7 @@
   "captions.noStylesMatch": "一致するスタイルはありません",
   "captions.noSubtitlesInFile": "このファイルには字幕がありません",
   "captions.noVoiceOnTimeline": "音声のあるクリップがタイムラインにありません",
-  "captions.noWordTiming": "Unaligned word: enter its real start and end. SRT has no word timing.",
+  "captions.noWordTiming": "Unaligned word: enter its real start and end. This subtitle has no automatic word timing.",
   "captions.normalColor": "Normal color (#RRGGBB)",
   "captions.nothingSaidClip": "そのクリップには発話がありませんでした",
   "captions.nothingToCaptionYet": "字幕を付けるものがまだありません",
@@ -1100,5 +1100,8 @@
   "voices.styles": "スタイル",
   "voices.stylesHint": "スタイルはエフェクト付きのボイスです。選ぶとその声で書けます。エフェクトは音声クリップに付き、あとから変更できます。",
   "voices.voices": "ボイス",
-  "voices.yours": "あなたのボイス"
+  "voices.yours": "あなたのボイス",
+  "captions.applyKaraokeAll": "Apply to all captions on this track",
+  "captions.selectCaptionLane": "Select a caption on a caption track",
+  "captions.applyKaraokeSelected": "Apply to selected captions"
 }
