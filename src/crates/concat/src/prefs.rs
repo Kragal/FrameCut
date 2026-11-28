@@ -242,6 +242,10 @@ impl TitleLook {
             plate_padding_x: finite(self.plate_padding_x, base.plate_padding_x).max(0.0),
             plate_padding_y: finite(self.plate_padding_y, base.plate_padding_y).max(0.0),
             plate_radius: finite(self.plate_radius, base.plate_radius).max(0.0),
+            // Preferences store visual style only; legacy looks have no
+            // per-word alignment or karaoke effect.
+            words: Vec::new(),
+            karaoke: None,
         }
     }
 }
@@ -931,6 +935,8 @@ mod tests {
         let text = serde_json::to_string(&prefs).unwrap();
         let back: Preferences = serde_json::from_str(&text).unwrap();
         let kept = back.title_look.expect("kept").to_title();
+        assert!(kept.words.is_empty());
+        assert!(kept.karaoke.is_none());
         // The empty run is tidied away; the rest is as it was.
         assert_eq!(
             kept,

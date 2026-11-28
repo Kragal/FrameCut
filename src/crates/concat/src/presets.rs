@@ -235,6 +235,9 @@ impl PresetStyle {
             tracking: self.tracking.unwrap_or(0.0),
             max_width: self.max_width.unwrap_or(0.0).max(0.0),
             max_height: self.max_height.unwrap_or(0.0).max(0.0),
+            // Presets define title appearance, not word alignment.
+            words: Vec::new(),
+            karaoke: None,
         }
     }
 }
@@ -501,6 +504,8 @@ mod tests {
         assert_eq!(style.plate, None);
         assert_eq!(file.offset_y, Some(0.3));
         assert!(style.runs.is_empty());
+        assert!(style.words.is_empty());
+        assert!(style.karaoke.is_none());
     }
 
     /// A preset can give some of its words a look of their own, written
