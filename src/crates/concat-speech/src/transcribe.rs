@@ -845,7 +845,7 @@ pub struct TranscriberStatus {
 }
 
 pub use crate::alignment::Word;
-use crate::alignment::aligned_words;
+use crate::alignment::{aligned_words, unlooped_words};
 
 /// One caption, in seconds relative to the transcribed window's start.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -1306,10 +1306,13 @@ impl Transcriber {
             let start = reel.to_source(segment.start_timestamp() as f64 / 100.0);
             let end = reel.to_source(segment.end_timestamp() as f64 / 100.0);
             let (start, end) = on_speech(start, end, &speech);
-            let mut text = segment.to_str_lossy().ok()?.trim().to_owned();
-            if recipe.prune {
-                text = unloop(&text);
-            }
+            let heard_text = segment.to_str_lossy().ok()?.trim().to_owned();
+            let (text, kept_words) = if recipe.prune {
+                unlooped_words(&heard_text)
+            } else {
+                let count = heard_text.split_whitespace().count();
+                (heard_text.clone(), (0..count).collect())
+            };
             let mut line = keep_segment(start, end, text)?;
             let tokens: Vec<_> = (0..segment.n_tokens())
                 .filter_map(|i| {
@@ -1329,12 +1332,22 @@ impl Transcriber {
                     ))
                 })
                 .collect();
-            line.words = aligned_words(&line.text, &tokens)
-                .into_iter()
-                .filter(|word| word.start >= start && word.end <= end)
-                .collect();
-            // Partial correspondence would silently attach later times to earlier
-            // words. Leave the whole phrase unaligned if a boundary was pruned.
+            let measured = aligned_words(&heard_text, &tokens);
+            // A cleanup may remove a Whisper loop. Reuse timestamps only for
+            // the exact source words retained; if any source word is missing,
+            // keep the entire caption explicitly unaligned.
+            if measured.len() == heard_text.split_whitespace().count()
+                && kept_words
+                    .iter()
+                    .all(|index| measured.get(*index).is_some())
+            {
+                line.words = kept_words
+                    .iter()
+                    .filter_map(|index| measured.get(*index))
+                    .filter(|word| word.start >= start && word.end <= end)
+                    .cloned()
+                    .collect();
+            }
             if line.words.len() != line.text.split_whitespace().count() {
                 line.words.clear();
             }
@@ -1482,12 +1495,6 @@ fn made_up(segment: &WhisperSegment, eot: whisper_rs::WhisperTokenId) -> bool {
     count == 0 || sum / (count as f32) < LOGPROB_THOLD
 }
 
-/// The longest run of words [`unloop`] looks for a repeat of.
-const LOOP_UNIT: usize = 8;
-/// Words a run of repeats must cover before it is taken for a loop: "no,
-/// no, no" is said; six words of it is whisper stuck.
-const LOOP_WORDS: usize = 6;
-
 /// A line with whisper's loops taken out: a phrase said three times or
 /// more in a row, across six words or more, is said once - the last time,
 /// so the line keeps its closing stop. Whisper caught in a loop repeats a
@@ -1495,50 +1502,8 @@ const LOOP_WORDS: usize = 6;
 /// Words are compared without case or punctuation. A script without
 /// spaces between words is left as it is.
 fn unloop(text: &str) -> String {
-    let words: Vec<&str> = text.split_whitespace().collect();
-    let plain: Vec<String> = words
-        .iter()
-        .map(|word| {
-            word.chars()
-                .filter(|c| c.is_alphanumeric())
-                .flat_map(char::to_lowercase)
-                .collect()
-        })
-        .collect();
-    let mut kept: Vec<&str> = Vec::with_capacity(words.len());
-    let mut at = 0;
-    while at < words.len() {
-        // The unit whose repeats from here cover the most words.
-        let mut best: Option<(usize, usize)> = None;
-        for unit in 1..=LOOP_UNIT.min(words.len() - at) {
-            let mut times = 1;
-            while at + (times + 1) * unit <= words.len()
-                && (0..unit).all(|k| plain[at + k] == plain[at + times * unit + k])
-            {
-                times += 1;
-            }
-            let covers = times * unit;
-            if times >= 3
-                && covers >= LOOP_WORDS
-                && best.is_none_or(|(unit, times)| covers > unit * times)
-            {
-                best = Some((unit, times));
-            }
-        }
-        match best {
-            Some((unit, times)) => {
-                let last = at + (times - 1) * unit;
-                kept.extend_from_slice(&words[last..last + unit]);
-                at += times * unit;
-            }
-            None => {
-                kept.push(words[at]);
-                at += 1;
-            }
-        }
-    }
-    let unlooped = kept.join(" ");
-    if kept.len() < words.len() {
+    let (unlooped, kept) = unlooped_words(text);
+    if kept.len() < text.split_whitespace().count() {
         log::debug!("transcribe: a loop taken out of {text:?}");
         unlooped
     } else {

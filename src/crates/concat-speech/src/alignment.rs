@@ -15,6 +15,65 @@ pub struct Word {
     pub end: f64,
 }
 
+/// Remove Whisper's long repeated loops and return the source word indices
+/// used in the cleaned caption. Keeping these indices lets token timestamps
+/// survive text cleanup without pretending that the cleaned words were
+/// spoken at new or evenly spaced times.
+pub(crate) fn unlooped_words(text: &str) -> (String, Vec<usize>) {
+    const LOOP_UNIT: usize = 8;
+    const LOOP_WORDS: usize = 6;
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let plain: Vec<String> = words
+        .iter()
+        .map(|word| {
+            word.chars()
+                .filter(|c| c.is_alphanumeric())
+                .flat_map(char::to_lowercase)
+                .collect()
+        })
+        .collect();
+    let mut kept = Vec::with_capacity(words.len());
+    let mut at = 0;
+    while at < words.len() {
+        let mut best: Option<(usize, usize)> = None;
+        for unit in 1..=LOOP_UNIT.min(words.len() - at) {
+            let mut times = 1;
+            while at + (times + 1) * unit <= words.len()
+                && (0..unit).all(|k| plain[at + k] == plain[at + times * unit + k])
+            {
+                times += 1;
+            }
+            let covers = times * unit;
+            if times >= 3
+                && covers >= LOOP_WORDS
+                && best.is_none_or(|(old_unit, old_times)| covers > old_unit * old_times)
+            {
+                best = Some((unit, times));
+            }
+        }
+        match best {
+            Some((unit, times)) => {
+                let first = at + (times - 1) * unit;
+                kept.extend(first..first + unit);
+                at += times * unit;
+            }
+            None => {
+                kept.push(at);
+                at += 1;
+            }
+        }
+    }
+    let cleaned = if kept.len() == words.len() {
+        text.to_owned()
+    } else {
+        kept.iter()
+            .map(|index| words[*index])
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    (cleaned, kept)
+}
+
 pub(crate) fn aligned_words(text: &str, tokens: &[(Vec<u8>, f64, f64)]) -> Vec<Word> {
     let bytes: Vec<u8> = tokens.iter().flat_map(|t| t.0.iter().copied()).collect();
     let Ok(raw) = std::str::from_utf8(&bytes) else {
@@ -80,5 +139,32 @@ mod word_alignment_tests {
         assert!(aligned_words("Hola gato", &tokens).is_empty());
         assert!(aligned_words("Hola", &[(b"Hola".to_vec(), 0.0, 0.0)]).is_empty());
         assert!(aligned_words("Hola", &[(b"Hola".to_vec(), f64::NAN, 1.0)]).is_empty());
+    }
+
+    #[test]
+    fn pruning_a_whisper_loop_keeps_the_source_word_indices() {
+        let source = "Terima kasih, terima kasih, terima kasih.";
+        let (cleaned, indices) = unlooped_words(source);
+        assert_eq!(cleaned, "terima kasih.");
+        assert_eq!(indices, [4, 5]);
+
+        let pieces: Vec<_> = source
+            .split_whitespace()
+            .enumerate()
+            .map(|(index, word)| {
+                (
+                    format!(" {word}").into_bytes(),
+                    index as f64,
+                    index as f64 + 0.4,
+                )
+            })
+            .collect();
+        let aligned = aligned_words(source, &pieces);
+        assert_eq!(aligned.len(), 6);
+        let kept: Vec<_> = indices.iter().map(|index| &aligned[*index]).collect();
+        assert_eq!(kept[0].text, "terima");
+        assert_eq!((kept[0].start, kept[0].end), (4.0, 4.4));
+        assert_eq!(kept[1].text, "kasih.");
+        assert_eq!((kept[1].start, kept[1].end), (5.0, 5.4));
     }
 }

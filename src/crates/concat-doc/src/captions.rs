@@ -40,7 +40,9 @@ impl Default for Karaoke {
             enabled: true,
             active: Color::rgb(255, 220, 0),
             normal: Color::WHITE,
-            visible_words: 0,
+            // A useful default for new karaoke captions. Existing saved
+            // values of zero still mean the full phrase.
+            visible_words: 3,
         }
     }
 }
@@ -356,6 +358,10 @@ mod tests {
         edit_word(&mut title, 1, "dos", ms(700), ms(900)).unwrap();
         assert_eq!(title.words[0].start, None);
         assert_eq!(active_word(&title, ms(750)), Some(1));
+    }
+    #[test]
+    fn new_karaoke_groups_recommend_three_words() {
+        assert_eq!(Karaoke::default().visible_words, 3);
     }
     #[test]
     fn render_states_match_direct_sampling_and_trim_window() {
