@@ -1766,6 +1766,12 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
             }
         ));
     app.global::<crate::ui::CaptionEditor>()
+        .on_apply_style(on_window!(|state, id: SharedString| {
+            state.handle(Msg::Captions(CaptionsMsg::ApplyStyleToTrack(
+                id.to_string(),
+            )));
+        }));
+    app.global::<crate::ui::CaptionEditor>()
         .on_apply(on_window!(
             |state,
              id: SharedString,

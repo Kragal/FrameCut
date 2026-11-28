@@ -29,6 +29,7 @@ export global CaptionEditor {
     callback pick-word(index: int);
     callback edit-word(id: string, index: int, expected: string, text: string, start: string, end: string);
     callback style(id: string, enabled: bool, active: string, normal: string, visible: string, scope: int);
+    callback apply-style(id: string);
     callback apply(id: string, text: string, start: string, end: string);
 }
 
@@ -280,7 +281,6 @@ export component CaptionsForm inherits VerticalLayout {
                     changed(index) => { root.source-changed(index); }
                 }
             }
-
             DialogRow {
                 label: I18n.t("common.model");
                 Select {
@@ -372,6 +372,11 @@ export component CaptionsForm inherits VerticalLayout {
                     query-changed(text) => { CaptionStyles.query-changed(text); }
                     picked(id) => { CaptionStyles.picked(id); }
                 }
+            }
+            Button {
+                label: I18n.t("captions.applyStyleAll");
+                enabled: root.data.edit-id != "";
+                clicked => { CaptionEditor.apply-style(root.data.edit-id); }
             }
 
             DialogRow {

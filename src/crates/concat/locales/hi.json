@@ -1103,5 +1103,6 @@
   "voices.yours": "आपकी आवाज़ें",
   "captions.applyKaraokeAll": "Apply to all captions on this track",
   "captions.selectCaptionLane": "Select a caption on a caption track",
-  "captions.applyKaraokeSelected": "Apply to selected captions"
+  "captions.applyKaraokeSelected": "Apply to selected captions",
+  "captions.applyStyleAll": "Apply style to the entire track"
 }

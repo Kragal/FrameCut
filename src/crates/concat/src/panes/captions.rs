@@ -55,6 +55,8 @@ pub enum CaptionsMsg {
     WordEdit(String, i32, String, String, String, String),
     /// Enable and configure the first karaoke effect.
     KaraokeStyle(String, bool, String, String, String, i32),
+    /// Apply the chosen text preset and placement to the selected caption track.
+    ApplyStyleToTrack(String),
     /// A clip's menu: the sheet on that clip's voice.
     OpenOnClip(String),
     Close,
@@ -162,7 +164,7 @@ impl CaptionsPane {
         match msg {
             CaptionsMsg::WordSelected(index) => self.word_index = index.max(0) as usize,
             CaptionsMsg::WordEdit(id, index, expected, text, start, end) => {
-                let Some(clip) = studio.clip(&id) else {
+                let Some(_clip) = studio.clip(&id) else {
                     return;
                 };
                 let Some((start, end)) = parse_caption_times(&start, &end) else {
@@ -290,6 +292,33 @@ impl CaptionsPane {
                         ..Default::default()
                     },
                 });
+            }
+            CaptionsMsg::ApplyStyleToTrack(id) => {
+                let Some(_clip) = studio.clip(&id) else {
+                    return;
+                };
+                let Some(item) = doc_view::parse(&id) else {
+                    return;
+                };
+                let Some(lane) = studio.doc().items.get(item).map(|item| item.lane) else {
+                    return;
+                };
+                if !studio
+                    .doc()
+                    .lanes
+                    .get(lane)
+                    .is_some_and(|lane| lane.captions.is_some())
+                {
+                    studio.notify(&t("captions.selectCaptionLane"), true);
+                    return;
+                }
+                let (base, font) = caption_base(studio);
+                let look = concat_host::captions::caption_look(self.look(), base.as_ref());
+                // A preset's word styling is a lane default, while each
+                // caption's text and timing stays on its own title.
+                let mut commands = font.into_iter().collect::<Vec<_>>();
+                commands.push(Command::SetCaptionLook { lane, look: Some(look) });
+                studio.apply(Command::Batch { commands });
             }
 
             CaptionsMsg::Edit(id, text, start, end) => {
@@ -1238,7 +1267,7 @@ fn caption_base(studio: &Studio) -> (Option<Title>, Option<Command>) {
     };
     if let Some(title) = &mut title {
         let prefs = &studio.prefs.caption_karaoke;
-        title.karaoke = Some(concat_doc::captions::Karaoke {
+        title.karaoke.get_or_insert_with(|| concat_doc::captions::Karaoke {
             enabled: prefs.enabled,
             active: doc_view::parse_hex(&prefs.active_color)
                 .unwrap_or(concat_doc::model::Color::rgb(255, 220, 0)),

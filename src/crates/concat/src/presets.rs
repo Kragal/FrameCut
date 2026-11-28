@@ -29,6 +29,11 @@
 //! strokeColor = "#000000"
 //! strokeWidth = 0.01
 //! align = "center"
+//! [style.karaoke]             # optional, used by caption presets
+//! enabled = true
+//! active = "#ffdc00"
+//! normal = "#ffffff"
+//! visibleWords = 3
 //!
 //! [[style.runs]]               # optional: some words in a look of their own,
 //! start = 0                    # counted in characters of `content`
@@ -46,6 +51,7 @@
 
 use std::path::{Path, PathBuf};
 
+use concat_doc::captions::Karaoke;
 use concat_doc::model::{Color, TextAlign, TextCase, TextRun, Title};
 use concat_host::AppDirs;
 use serde::Deserialize;
@@ -123,6 +129,29 @@ struct PresetStyle {
     max_height: Option<f64>,
     /// Some of the words in a look of their own; see `Title::runs`.
     runs: Option<Vec<PresetRun>>,
+    /// Optional word-synchronous caption treatment.
+    #[serde(default)]
+    karaoke: Option<PresetKaraoke>,
+}
+
+#[derive(Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct PresetKaraoke {
+    enabled: bool,
+    active: String,
+    normal: String,
+    visible_words: u32,
+}
+
+impl Default for PresetKaraoke {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            active: "#ffdc00".into(),
+            normal: "#ffffff".into(),
+            visible_words: 3,
+        }
+    }
 }
 
 /// How a preset cases its words, as a preset file names it.
@@ -196,6 +225,12 @@ impl PresetStyle {
             .into_iter()
             .map(PresetRun::run)
             .collect();
+        let karaoke = self.karaoke.map(|style| Karaoke {
+            enabled: style.enabled,
+            active: doc_view::parse_hex(&style.active).unwrap_or(Color::rgb(255, 220, 0)),
+            normal: doc_view::parse_hex(&style.normal).unwrap_or(Color::WHITE),
+            visible_words: style.visible_words.min(100),
+        });
         Title {
             runs: tidy_runs(runs, &content),
             content,
@@ -237,7 +272,7 @@ impl PresetStyle {
             max_height: self.max_height.unwrap_or(0.0).max(0.0),
             // Presets define title appearance, not word alignment.
             words: Vec::new(),
-            karaoke: None,
+            karaoke,
         }
     }
 }
@@ -506,6 +541,29 @@ mod tests {
         assert!(style.runs.is_empty());
         assert!(style.words.is_empty());
         assert!(style.karaoke.is_none());
+    }
+
+    #[test]
+    fn karaoke_presets_keep_their_word_group_and_colours() {
+        let file: PresetFile = toml::from_str(
+            r##"
+            id = "framecut.karaoke-test"
+            name = "Karaoke"
+            [style]
+            [style.karaoke]
+            enabled = true
+            active = "#ffdc00"
+            normal = "#ffffff"
+            visibleWords = 1
+            "##,
+        )
+        .expect("parses");
+        let style = file.style.over(&file.name);
+        let karaoke = style.karaoke.expect("preset carries karaoke");
+        assert!(karaoke.enabled);
+        assert_eq!(karaoke.visible_words, 1);
+        assert_eq!(karaoke.active, Color::rgb(255, 220, 0));
+        assert_eq!(karaoke.normal, Color::WHITE);
     }
 
     /// A preset can give some of its words a look of their own, written

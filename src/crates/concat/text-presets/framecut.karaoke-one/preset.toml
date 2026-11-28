@@ -1,0 +1,20 @@
+id = "framecut.karaoke-one"
+name = "FrameCut · Single word"
+language = "Latin"
+order = 101
+offsetY = 0.28
+
+[style]
+content = "One word highlighted at a time"
+fontFamily = "Hanken Grotesk"
+fontWeight = 800
+fontSize = 0.072
+strokeWidth = 0.009
+strokeColor = "#000000"
+maxWidth = 0.86
+
+[style.karaoke]
+enabled = true
+active = "#ffdc00"
+normal = "#ffffff"
+visibleWords = 1

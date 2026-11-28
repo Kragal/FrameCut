@@ -1,0 +1,20 @@
+id = "framecut.karaoke-three"
+name = "FrameCut · Karaoke 3"
+language = "Latin"
+order = 100
+offsetY = 0.28
+
+[style]
+content = "Words appear in groups of three"
+fontFamily = "Hanken Grotesk"
+fontWeight = 800
+fontSize = 0.068
+strokeWidth = 0.009
+strokeColor = "#000000"
+maxWidth = 0.86
+
+[style.karaoke]
+enabled = true
+active = "#ffdc00"
+normal = "#ffffff"
+visibleWords = 3
