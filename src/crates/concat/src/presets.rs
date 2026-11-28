@@ -321,12 +321,15 @@ pub fn save_caption(
         }
         suffix = suffix.saturating_add(1);
     };
-    let text = caption_preset_text(&id, name, style, offset_y)
-        .map_err(|error| error.to_string())?;
+    let text =
+        caption_preset_text(&id, name, style, offset_y).map_err(|error| error.to_string())?;
     std::fs::write(&path, text).map_err(|error| error.to_string())?;
-    parse(&std::fs::read_to_string(&path).map_err(|error| error.to_string())?, Some(&folder))
-        .map(|(_, preset)| preset)
-        .ok_or_else(|| "The saved caption preset could not be read.".into())
+    parse(
+        &std::fs::read_to_string(&path).map_err(|error| error.to_string())?,
+        Some(&folder),
+    )
+    .map(|(_, preset)| preset)
+    .ok_or_else(|| "The saved caption preset could not be read.".into())
 }
 
 fn caption_preset_text(

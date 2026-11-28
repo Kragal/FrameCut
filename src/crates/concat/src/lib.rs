@@ -1747,27 +1747,28 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
             }
         ));
     app.global::<crate::ui::CaptionEditor>()
-        .on_style(on_window!(
-            |state,
-             id: SharedString,
-             enabled: bool,
-             active: SharedString,
-             normal: SharedString,
-             visible: SharedString,
-             scope: i32| {
-                state.handle(Msg::Captions(CaptionsMsg::KaraokeStyle(
-                    id.to_string(),
-                    enabled,
-                    active.to_string(),
-                    normal.to_string(),
-                    visible.to_string(),
-                    scope,
-                )));
-            }
-        ));
+        .on_style(on_window!(|state,
+                              id: SharedString,
+                              enabled: bool,
+                              active: SharedString,
+                              normal: SharedString,
+                              visible: SharedString,
+                              scope: i32| {
+            state.handle(Msg::Captions(CaptionsMsg::KaraokeStyle(
+                id.to_string(),
+                enabled,
+                active.to_string(),
+                normal.to_string(),
+                visible.to_string(),
+                scope,
+            )));
+        }));
     app.global::<crate::ui::CaptionEditor>()
         .on_apply_style(on_window!(|state, id: SharedString, scope: i32| {
-            state.handle(Msg::Captions(CaptionsMsg::ApplyStyle(id.to_string(), scope)));
+            state.handle(Msg::Captions(CaptionsMsg::ApplyStyle(
+                id.to_string(),
+                scope,
+            )));
         }));
     app.global::<crate::ui::CaptionEditor>()
         .on_save_style(on_window!(|state, name: SharedString| {

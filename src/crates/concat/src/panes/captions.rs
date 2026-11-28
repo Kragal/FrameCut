@@ -166,7 +166,7 @@ impl CaptionsPane {
         match msg {
             CaptionsMsg::WordSelected(index) => self.word_index = index.max(0) as usize,
             CaptionsMsg::WordEdit(id, index, expected, text, start, end) => {
-                let Some(_clip) = studio.clip(&id) else {
+                let Some(clip) = studio.clip(&id) else {
                     return;
                 };
                 let Some((start, end)) = parse_caption_times(&start, &end) else {
@@ -179,8 +179,8 @@ impl CaptionsPane {
                     studio.notify(&t("captions.wordOutside"), true);
                     return;
                 }
-                let start = at - clip.start + (clip.offset - concat_doc::Tick::ZERO);
-                let end = end - clip.start + (clip.offset - concat_doc::Tick::ZERO);
+                let start = (at - clip.start) + (clip.offset - concat_doc::Tick::ZERO);
+                let end = (end - clip.start) + (clip.offset - concat_doc::Tick::ZERO);
                 let Some(item) = doc_view::parse(&id) else {
                     return;
                 };
@@ -318,7 +318,10 @@ impl CaptionsPane {
                         return;
                     }
                     let mut commands = font.into_iter().collect::<Vec<_>>();
-                    commands.push(Command::SetCaptionLook { lane, look: Some(look) });
+                    commands.push(Command::SetCaptionLook {
+                        lane,
+                        look: Some(look),
+                    });
                     studio.apply(Command::Batch { commands });
                     return;
                 }
@@ -347,11 +350,7 @@ impl CaptionsPane {
                         };
                         let mut title = look.title_for(old.content.clone(), Vec::new());
                         title.words.clone_from(&old.words);
-                        title.karaoke = look
-                            .title
-                            .karaoke
-                            .clone()
-                            .or_else(|| old.karaoke.clone());
+                        title.karaoke = look.title.karaoke.clone().or_else(|| old.karaoke.clone());
                         Some(Command::UpdateClip {
                             item: target,
                             patch: concat_doc::commands::ItemPatch {
@@ -383,12 +382,8 @@ impl CaptionsPane {
                         visible_words: prefs.visible_words.min(100),
                     });
                 }
-                match crate::presets::save_caption(
-                    &studio.host.dirs,
-                    &name,
-                    &title,
-                    self.look().0,
-                ) {
+                match crate::presets::save_caption(&studio.host.dirs, &name, &title, self.look().0)
+                {
                     Ok(preset) => {
                         let id = preset.id.clone();
                         studio.text_presets = crate::presets::all(&studio.host.dirs);
@@ -1349,14 +1344,16 @@ fn caption_base(studio: &Studio) -> (Option<Title>, Option<Command>) {
     };
     if let Some(title) = &mut title {
         let prefs = &studio.prefs.caption_karaoke;
-        title.karaoke.get_or_insert_with(|| concat_doc::captions::Karaoke {
-            enabled: prefs.enabled,
-            active: doc_view::parse_hex(&prefs.active_color)
-                .unwrap_or(concat_doc::model::Color::rgb(255, 220, 0)),
-            normal: doc_view::parse_hex(&prefs.normal_color)
-                .unwrap_or(concat_doc::model::Color::WHITE),
-            visible_words: prefs.visible_words.min(100),
-        });
+        title
+            .karaoke
+            .get_or_insert_with(|| concat_doc::captions::Karaoke {
+                enabled: prefs.enabled,
+                active: doc_view::parse_hex(&prefs.active_color)
+                    .unwrap_or(concat_doc::model::Color::rgb(255, 220, 0)),
+                normal: doc_view::parse_hex(&prefs.normal_color)
+                    .unwrap_or(concat_doc::model::Color::WHITE),
+                visible_words: prefs.visible_words.min(100),
+            });
     }
     (title, font)
 }

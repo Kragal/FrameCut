@@ -1501,6 +1501,7 @@ fn made_up(segment: &WhisperSegment, eot: whisper_rs::WhisperTokenId) -> bool {
 /// phrase until the window runs out ("terima kasih terima kasih ...").
 /// Words are compared without case or punctuation. A script without
 /// spaces between words is left as it is.
+#[cfg(test)]
 fn unloop(text: &str) -> String {
     let (unlooped, kept) = unlooped_words(text);
     if kept.len() < text.split_whitespace().count() {

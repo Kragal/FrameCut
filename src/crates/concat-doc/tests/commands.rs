@@ -2577,7 +2577,9 @@ fn word_edit_roundtrips_and_is_one_undo_step() {
         panic!()
     };
     assert_eq!(title.words[1].start, Some(dur(1.0)));
-    let karaoke = title.karaoke.expect("lane karaoke applies to every caption");
+    let karaoke = title
+        .karaoke
+        .expect("lane karaoke applies to every caption");
     assert!(!karaoke.enabled);
     assert_eq!(karaoke.active, Color::rgb(12, 34, 56));
     assert_eq!(karaoke.visible_words, 2);
