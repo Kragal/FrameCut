@@ -29,7 +29,7 @@ export global CaptionEditor {
     callback pick-word(index: int);
     callback edit-word(id: string, index: int, expected: string, text: string, start: string, end: string);
     callback style(id: string, enabled: bool, active: string, normal: string, visible: string, scope: int);
-    callback apply-style(id: string);
+    callback apply-style(id: string, scope: int);
     callback apply(id: string, text: string, start: string, end: string);
 }
 
@@ -374,9 +374,19 @@ export component CaptionsForm inherits VerticalLayout {
                 }
             }
             Button {
+                label: I18n.t("captions.applyStyleCurrent");
+                enabled: root.data.edit-id != "";
+                clicked => { CaptionEditor.apply-style(root.data.edit-id, 0); }
+            }
+            Button {
+                label: I18n.t("captions.applyStyleSelected");
+                enabled: root.data.edit-id != "";
+                clicked => { CaptionEditor.apply-style(root.data.edit-id, 1); }
+            }
+            Button {
                 label: I18n.t("captions.applyStyleAll");
                 enabled: root.data.edit-id != "";
-                clicked => { CaptionEditor.apply-style(root.data.edit-id); }
+                clicked => { CaptionEditor.apply-style(root.data.edit-id, 2); }
             }
 
             DialogRow {

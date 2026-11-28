@@ -1104,5 +1104,7 @@
   "captions.applyKaraokeAll": "Aplicar a todos los subtítulos de esta pista",
   "captions.selectCaptionLane": "Selecciona un subtítulo de una pista de subtítulos",
   "captions.applyKaraokeSelected": "Aplicar a los subtítulos seleccionados",
-  "captions.applyStyleAll": "Aplicar el estilo a toda la pista"
+  "captions.applyStyleAll": "Aplicar el estilo a toda la pista",
+  "captions.applyStyleCurrent": "Aplicar al subtítulo actual",
+  "captions.applyStyleSelected": "Aplicar a los subtítulos seleccionados"
 }

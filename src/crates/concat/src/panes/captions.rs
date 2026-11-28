@@ -55,8 +55,8 @@ pub enum CaptionsMsg {
     WordEdit(String, i32, String, String, String, String),
     /// Enable and configure the first karaoke effect.
     KaraokeStyle(String, bool, String, String, String, i32),
-    /// Apply the chosen text preset and placement to the selected caption track.
-    ApplyStyleToTrack(String),
+    /// Apply the chosen text preset and placement at the requested caption scope.
+    ApplyStyle(String, i32),
     /// A clip's menu: the sheet on that clip's voice.
     OpenOnClip(String),
     Close,
@@ -293,7 +293,7 @@ impl CaptionsPane {
                     },
                 });
             }
-            CaptionsMsg::ApplyStyleToTrack(id) => {
+            CaptionsMsg::ApplyStyle(id, scope) => {
                 let Some(_clip) = studio.clip(&id) else {
                     return;
                 };
@@ -303,22 +303,69 @@ impl CaptionsPane {
                 let Some(lane) = studio.doc().items.get(item).map(|item| item.lane) else {
                     return;
                 };
-                if !studio
-                    .doc()
-                    .lanes
-                    .get(lane)
-                    .is_some_and(|lane| lane.captions.is_some())
-                {
-                    studio.notify(&t("captions.selectCaptionLane"), true);
-                    return;
-                }
                 let (base, font) = caption_base(studio);
                 let look = concat_host::captions::caption_look(self.look(), base.as_ref());
-                // A preset's word styling is a lane default, while each
-                // caption's text and timing stays on its own title.
-                let mut commands = font.into_iter().collect::<Vec<_>>();
-                commands.push(Command::SetCaptionLook { lane, look: Some(look) });
-                studio.apply(Command::Batch { commands });
+                if scope == 2 {
+                    if !studio
+                        .doc()
+                        .lanes
+                        .get(lane)
+                        .is_some_and(|lane| lane.captions.is_some())
+                    {
+                        studio.notify(&t("captions.selectCaptionLane"), true);
+                        return;
+                    }
+                    let mut commands = font.into_iter().collect::<Vec<_>>();
+                    commands.push(Command::SetCaptionLook { lane, look: Some(look) });
+                    studio.apply(Command::Batch { commands });
+                    return;
+                }
+
+                let ids = if scope == 1 && !studio.selection.is_empty() {
+                    studio.selection.clone()
+                } else {
+                    vec![id]
+                };
+                let updates = ids
+                    .into_iter()
+                    .filter_map(|id| {
+                        let target = doc_view::parse(&id)?;
+                        let clip = studio.clip(&id)?;
+                        if scope == 1
+                            && !studio
+                                .doc()
+                                .lanes
+                                .get(clip.lane)
+                                .is_some_and(|lane| lane.captions.is_some())
+                        {
+                            return None;
+                        }
+                        let concat_doc::model::Content::Title(old) = &clip.content else {
+                            return None;
+                        };
+                        let mut title = look.title_for(old.content.clone(), Vec::new());
+                        title.words.clone_from(&old.words);
+                        title.karaoke = look
+                            .title
+                            .karaoke
+                            .clone()
+                            .or_else(|| old.karaoke.clone());
+                        Some(Command::UpdateClip {
+                            item: target,
+                            patch: concat_doc::commands::ItemPatch {
+                                title: Some(title),
+                                ..Default::default()
+                            },
+                        })
+                    })
+                    .collect::<Vec<_>>();
+                if !updates.is_empty() {
+                    let mut commands = font.into_iter().collect::<Vec<_>>();
+                    commands.extend(updates);
+                    studio.apply(Command::Batch { commands });
+                } else if scope == 1 {
+                    studio.notify(&t("captions.selectCaptionLane"), true);
+                }
             }
 
             CaptionsMsg::Edit(id, text, start, end) => {
