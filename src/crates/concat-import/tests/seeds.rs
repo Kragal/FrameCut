@@ -28,9 +28,23 @@ fn seeds() -> Vec<(String, String)> {
 fn every_seed_imports_and_keeps_every_rule() {
     let seeds = seeds();
     assert!(seeds.len() >= 9, "found {} seeds", seeds.len());
+    let mut imported_titles = 0;
     for (name, text) in seeds {
         let imported = concat_import::import(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
         let document = imported.document;
+        for (_, item) in document.tables().items.iter() {
+            if let concat_doc::model::Content::Title(title) = &item.content {
+                imported_titles += 1;
+                assert!(
+                    title.words.is_empty(),
+                    "{name}: imported legacy title gained word timing"
+                );
+                assert!(
+                    title.karaoke.is_none(),
+                    "{name}: imported legacy title gained karaoke"
+                );
+            }
+        }
         let again = concat_doc::Document::load(
             document.tables().clone(),
             document.mint().clone(),
@@ -41,4 +55,8 @@ fn every_seed_imports_and_keeps_every_rule() {
             eprintln!("{name}: {note}");
         }
     }
+    assert!(
+        imported_titles > 0,
+        "the seed projects should exercise title import"
+    );
 }

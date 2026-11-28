@@ -177,6 +177,9 @@ pub(crate) fn title(
         plate_padding_y,
         plate_radius,
         runs,
+        // Earlier Concat projects have no word-level caption metadata.
+        words: Vec::new(),
+        karaoke: None,
     }
 }
 
