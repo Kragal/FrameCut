@@ -976,16 +976,19 @@ impl CaptionsPane {
             studio.notify(&t("captions.selectCaptionLane"), true);
             return;
         };
-        let mut targets = match scope {
-            2 => doc_view::on_lane(studio.doc(), selected).map(|(item, item_data)| (item, item_data.clone())).collect::<Vec<_>>(),
+        let mut targets: Vec<(concat_doc::model::ItemId, concat_doc::model::Item)> = match scope {
+            2 => doc_view::on_lane(studio.doc(), selected).map(|(item, item_data)| (item, item_data.clone())).collect(),
             1 if !studio.selection.is_empty() => studio.selection.iter().filter_map(|id| {
                 let item = doc_view::parse::<concat_doc::model::ItemId>(id)?;
-                let data = studio.doc().items.get(item)?;
+                let data = doc_view::item(studio.doc(), item)?;
                 studio.doc().lanes.get(data.lane)
                     .is_some_and(|lane| lane.captions.is_some())
                     .then(|| (item, data.clone()))
             }).collect(),
-            _ => vec![(selected_id, studio.doc().items.get(selected_id).unwrap().clone())],
+            _ => doc_view::item(studio.doc(), selected_id)
+                .cloned()
+                .map(|item| vec![(selected_id, item)])
+                .unwrap_or_default(),
         };
         targets.retain(|(_, item)| matches!(&item.content, concat_doc::model::Content::Title(title) if !title.content.trim().is_empty() && !concat_doc::captions::complete(title)));
         if targets.is_empty() {
@@ -1031,12 +1034,12 @@ impl CaptionsPane {
             studio.notify(&self.message, true);
             return;
         }
-        let requests = jobs.iter().map(|(_, _, _, request)| request.clone()).collect::<Vec<_>>();
-        let snapshots = targets.into_iter().filter_map(|(id, item)| {
+        let requests: Vec<concat_speech::transcribe::TranscribeRequest> = jobs.iter().map(|(_, _, _, request)| request.clone()).collect();
+        let snapshots: std::collections::BTreeMap<concat_doc::model::ItemId, String> = targets.into_iter().filter_map(|(id, item)| {
             let concat_doc::model::Content::Title(title) = item.content else { return None; };
             Some((id, title.content))
         }).collect::<std::collections::BTreeMap<_, _>>();
-        let mapping = jobs.into_iter().map(|(id, caption, audio, _)| (id, caption, audio)).collect::<Vec<_>>();
+        let mapping: Vec<(concat_doc::model::ItemId, concat_doc::model::Item, concat_doc::model::Item)> = jobs.into_iter().map(|(id, caption, audio, _)| (id, caption, audio)).collect();
         let dirs = studio.host.dirs.clone();
         let transcriber = Arc::clone(&studio.host.transcriber);
         self.running = true;
@@ -1076,7 +1079,9 @@ impl CaptionsPane {
                                 let Some((item_id, caption, audio)) = mapping.get(index) else { continue; };
                                 let Some(start_at) = timeline_for_source(audio, source_start) else { continue; };
                                 let Some(end_at) = timeline_for_source(audio, source_end) else { continue; };
-                                let local = |at: concat_doc::Tick| (at - caption.start) + (caption.offset - concat_doc::Tick::ZERO);
+                                let local = |at: concat_doc::Tick| -> concat_doc::TickDur {
+                                    (at - caption.start) + (caption.offset - concat_doc::Tick::ZERO)
+                                };
                                 let (timeline_start, timeline_end) = (start_at.min(end_at), start_at.max(end_at));
                                 let start = local(timeline_start);
                                 let end = local(timeline_end);
@@ -1096,7 +1101,9 @@ impl CaptionsPane {
                     AlignedCaption { item, text, words }
                 }).collect::<Vec<_>>()
             },
-            |studio, _, _, result| studio.handle(Msg::Captions(CaptionsMsg::AlignedWords(result))),
+            |studio, _, _, result: Vec<AlignedCaption>| {
+                studio.handle(Msg::Captions(CaptionsMsg::AlignedWords(result)))
+            },
         );
     }
 
@@ -1233,13 +1240,16 @@ impl CaptionsPane {
             karaoke_enabled: style.enabled,
             karaoke_supported: editable
                 .is_none_or(|(clip, _)| concat_doc::captions::supports_karaoke(clip)),
-            alignment_count: editable.map_or_else(String::new, |(clip, _)| {
-                let lane = clip.lane;
-                let count = doc_view::on_lane(studio.doc(), lane)
-                    .filter(|(_, item)| matches!(&item.content, concat_doc::model::Content::Title(title) if !concat_doc::captions::complete(title)))
-                    .count();
-                tf("captions.alignmentCount", &[&count]).into()
-            }),
+            alignment_count: editable.map_or_else(
+                slint::SharedString::default,
+                |(clip, _)| {
+                    let lane = clip.lane;
+                    let count = doc_view::on_lane(studio.doc(), lane)
+                        .filter(|(_, item)| matches!(&item.content, concat_doc::model::Content::Title(title) if !concat_doc::captions::complete(title)))
+                        .count();
+                    tf("captions.alignmentCount", &[&count]).into()
+                },
+            ),
             active_color: hex(style.active).into(),
             normal_color: hex(style.normal).into(),
             visible_words: style.visible_words.to_string().into(),
