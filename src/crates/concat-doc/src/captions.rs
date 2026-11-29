@@ -381,13 +381,12 @@ pub fn states(title: &Title, offset: TickDur, len: TickLen) -> Vec<(TickDur, Tic
                 .flatten()
                 .filter(|t| *t > offset && *t < clip_end),
         );
-        if let (Some(start), Some(word_end)) = (w.start, w.end) {
-            if let Some(silence_end) = word_end.checked_add(word_end - start)
-                && silence_end > offset
-                && silence_end < clip_end
-            {
-                boundaries.push(silence_end);
-            }
+        if let (Some(start), Some(word_end)) = (w.start, w.end)
+            && let Some(silence_end) = word_end.checked_add(word_end - start)
+            && silence_end > offset
+            && silence_end < clip_end
+        {
+            boundaries.push(silence_end);
         }
     }
     boundaries.sort();
