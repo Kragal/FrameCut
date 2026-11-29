@@ -262,15 +262,17 @@ pub fn appearance(title: &Title, at: TickDur) -> Title {
     let Some(style) = title.karaoke.as_ref().filter(|s| s.enabled) else {
         return title.clone();
     };
-    if title.words.is_empty() {
-        return title.clone();
-    }
     let active = active_word(title, at);
-    // With no active word there is no acoustic basis for a karaoke group.
-    // Show the complete caption plainly instead of freezing on a guessed
-    // group (which is especially visible when every word is untimed).
-    let Some(focus) = active else {
+    // Keep the current group through a short measured pause, but do not turn
+    // a gap (or missing alignment) into a full-phrase fallback. A pause may
+    // hold the previous group for at most the duration of its last measured
+    // word; longer pauses are blank until another measured word starts.
+    let focus = active.or_else(|| silence_focus(title, at));
+    let Some(focus) = focus else {
         let mut out = title.clone();
+        out.content.clear();
+        out.runs.clear();
+        out.words.clear();
         out.karaoke = None;
         return out;
     };
@@ -342,18 +344,51 @@ pub fn appearance(title: &Title, at: TickDur) -> Title {
     out
 }
 
+/// The word whose group may be shown without a highlight during a pause.
+/// Before the first measured word, its group can appear within the caption's
+/// own clip interval. After a word ends, its group is held for at most that
+/// word's measured duration; this uses observed timing and invents no times.
+fn silence_focus(title: &Title, at: TickDur) -> Option<usize> {
+    let previous = title
+        .words
+        .iter()
+        .enumerate()
+        .filter_map(|(index, word)| {
+            let (start, end) = word.start.zip(word.end)?;
+            (end <= at).then_some((index, start, end))
+        })
+        .max_by_key(|(_, _, end)| *end);
+    if let Some((index, start, end)) = previous {
+        let word_duration = end - start;
+        return (at - end < word_duration).then_some(index);
+    }
+    title
+        .words
+        .iter()
+        .enumerate()
+        .find_map(|(index, word)| word.start.filter(|start| at < *start).map(|_| index))
+}
+
 /// Piecewise constant title states. Uses real event boundaries, never a frame
 /// counter or evenly distributed word duration. Adjacent equal states merge.
 pub fn states(title: &Title, offset: TickDur, len: TickLen) -> Vec<(TickDur, TickDur, Title)> {
-    let end = offset + len.dur();
-    let mut boundaries = vec![offset, end];
+    let clip_end = offset + len.dur();
+    let mut boundaries = vec![offset, clip_end];
     for w in &title.words {
         boundaries.extend(
             [w.start, w.end]
                 .into_iter()
                 .flatten()
-                .filter(|t| *t > offset && *t < end),
+                .filter(|t| *t > offset && *t < clip_end),
         );
+        if let (Some(start), Some(word_end)) = (w.start, w.end) {
+            if let Some(silence_end) = word_end.checked_add(word_end - start)
+                && silence_end > offset
+                && silence_end < clip_end
+            {
+                boundaries.push(silence_end);
+            }
+        }
     }
     boundaries.sort();
     boundaries.dedup();
@@ -491,8 +526,14 @@ mod tests {
         assert_eq!(added, 2);
         assert_eq!(title.content, "Hola gato");
         assert_eq!(words.len(), 2);
-        assert_eq!((words[0].start, words[0].end), (Some(ms(120)), Some(ms(280))));
-        assert_eq!((words[1].start, words[1].end), (Some(ms(410)), Some(ms(620))));
+        assert_eq!(
+            (words[0].start, words[0].end),
+            (Some(ms(120)), Some(ms(280)))
+        );
+        assert_eq!(
+            (words[1].start, words[1].end),
+            (Some(ms(410)), Some(ms(620)))
+        );
         assert!(words.iter().all(|word| word.acoustic));
     }
     #[test]
@@ -542,7 +583,10 @@ mod tests {
         );
         assert_eq!(added, 1);
         assert_eq!(words[0], saved);
-        assert_eq!((words[1].start, words[1].end), (Some(ms(400)), Some(ms(650))));
+        assert_eq!(
+            (words[1].start, words[1].end),
+            (Some(ms(400)), Some(ms(650)))
+        );
         assert!(words[1].acoustic);
     }
     #[test]
@@ -577,14 +621,29 @@ mod tests {
         let (words, added) = merge_heard_words(
             &title,
             &[
-                HeardWord { text: "uno".into(), start: ms(110), end: ms(180) },
-                HeardWord { text: "dos".into(), start: ms(300), end: ms(410) },
-                HeardWord { text: "tres".into(), start: ms(500), end: ms(620) },
+                HeardWord {
+                    text: "uno".into(),
+                    start: ms(110),
+                    end: ms(180),
+                },
+                HeardWord {
+                    text: "dos".into(),
+                    start: ms(300),
+                    end: ms(410),
+                },
+                HeardWord {
+                    text: "tres".into(),
+                    start: ms(500),
+                    end: ms(620),
+                },
             ],
         );
         let finished = Title { words, ..title };
         assert_eq!(added, 2);
-        assert_eq!((finished.words[0].start, finished.words[0].end), (Some(ms(100)), Some(ms(200))));
+        assert_eq!(
+            (finished.words[0].start, finished.words[0].end),
+            (Some(ms(100)), Some(ms(200)))
+        );
         assert!(complete(&finished));
     }
     #[test]
@@ -613,22 +672,176 @@ mod tests {
     fn aligned_three_word_groups_advance_for_preview_and_export_states() {
         let mut title = Title {
             content: "uno dos tres cuatro cinco seis".into(),
-            karaoke: Some(Karaoke { visible_words: 3, ..Karaoke::default() }),
+            karaoke: Some(Karaoke {
+                visible_words: 3,
+                ..Karaoke::default()
+            }),
             ..Title::default()
         };
-        let heard = untimed(&title.content).into_iter().enumerate().map(|(index, word)| HeardWord {
-            text: title.content.chars().skip(word.from as usize).take((word.to - word.from) as usize).collect(),
-            start: ms(100 + index as i64 * 200),
-            end: ms(250 + index as i64 * 200),
-        }).collect::<Vec<_>>();
+        let heard = untimed(&title.content)
+            .into_iter()
+            .enumerate()
+            .map(|(index, word)| HeardWord {
+                text: title
+                    .content
+                    .chars()
+                    .skip(word.from as usize)
+                    .take((word.to - word.from) as usize)
+                    .collect(),
+                start: ms(100 + index as i64 * 200),
+                end: ms(250 + index as i64 * 200),
+            })
+            .collect::<Vec<_>>();
         let (words, count) = merge_heard_words(&title, &heard);
         title.words = words;
         assert_eq!(count, 6);
         assert_eq!(appearance(&title, ms(150)).content, "uno dos tres");
         assert_eq!(appearance(&title, ms(750)).content, "cuatro cinco seis");
         let render_states = states(&title, ms(0), ms(1400).to_len().unwrap());
-        assert!(render_states.iter().any(|(_, _, frame)| frame.content == "uno dos tres"));
-        assert!(render_states.iter().any(|(_, _, frame)| frame.content == "cuatro cinco seis"));
+        assert!(
+            render_states
+                .iter()
+                .any(|(_, _, frame)| frame.content == "uno dos tres")
+        );
+        assert!(
+            render_states
+                .iter()
+                .any(|(_, _, frame)| frame.content == "cuatro cinco seis")
+        );
+    }
+
+    #[test]
+    fn two_word_groups_never_expand_to_the_full_phrase_in_word_gaps() {
+        let text = "Te amo te amo mucho quiero lo mejor para ti";
+        let mut title = Title {
+            content: text.into(),
+            words: untimed(text),
+            karaoke: Some(Karaoke {
+                visible_words: 2,
+                ..Karaoke::default()
+            }),
+            ..Title::default()
+        };
+        for (index, word) in title.words.iter_mut().enumerate() {
+            let start = 100 + index as i64 * 100;
+            word.start = Some(ms(start));
+            word.end = Some(ms(start + 70));
+            word.acoustic = true;
+        }
+
+        let expected_groups = ["Te amo", "te amo", "mucho quiero", "lo mejor", "para ti"];
+        for at in [
+            100, 180, 200, 280, 299, 300, 380, 399, 400, 480, 499, 500, 580, 999, 1_000, 1_070,
+        ] {
+            let painted = appearance(&title, ms(at));
+            assert_ne!(painted.content, title.content, "full phrase at {at} ms");
+            assert!(
+                expected_groups.contains(&painted.content.as_str()),
+                "unexpected group {:?} at {at} ms",
+                painted.content
+            );
+            assert!(painted.content.split_whitespace().count() <= 2);
+        }
+        let gap = appearance(&title, ms(180));
+        assert_eq!(gap.content, "Te amo");
+        assert!(
+            gap.runs
+                .iter()
+                .all(|run| run.color == Some(title.karaoke.as_ref().unwrap().normal))
+        );
+    }
+
+    #[test]
+    fn incomplete_alignment_never_falls_back_to_the_complete_caption() {
+        let text = "Hay espíritus que se encargan de preñar";
+        let mut title = Title {
+            content: text.into(),
+            words: untimed(text),
+            karaoke: Some(Karaoke {
+                visible_words: 2,
+                ..Karaoke::default()
+            }),
+            ..Title::default()
+        };
+        title.words[0].start = Some(ms(100));
+        title.words[0].end = Some(ms(300));
+        title.words[0].acoustic = true;
+        assert!(!complete(&title));
+        assert_eq!(appearance(&title, ms(150)).content, "Hay espíritus");
+        assert_eq!(appearance(&title, ms(350)).content, "Hay espíritus");
+        assert!(appearance(&title, ms(501)).content.is_empty());
+        assert_ne!(appearance(&title, ms(150)).content, title.content);
+    }
+
+    #[test]
+    fn prolonged_silence_does_not_keep_a_previous_group_frozen() {
+        let mut title = Title {
+            content: "uno dos tres cuatro".into(),
+            words: untimed("uno dos tres cuatro"),
+            karaoke: Some(Karaoke {
+                visible_words: 2,
+                ..Karaoke::default()
+            }),
+            ..Title::default()
+        };
+        for (index, (start, end)) in [(100, 200), (2_000, 2_100), (2_200, 2_300), (2_400, 2_500)]
+            .into_iter()
+            .enumerate()
+        {
+            title.words[index].start = Some(ms(start));
+            title.words[index].end = Some(ms(end));
+        }
+        assert_eq!(appearance(&title, ms(250)).content, "uno dos");
+        assert!(appearance(&title, ms(500)).content.is_empty());
+        assert_eq!(appearance(&title, ms(2_000)).content, "uno dos");
+        assert_eq!(appearance(&title, ms(2_200)).content, "tres cuatro");
+    }
+
+    #[test]
+    fn long_complete_caption_never_exceeds_two_words_in_any_render_state() {
+        let text = "uno dos tres cuatro cinco seis siete ocho nueve diez";
+        let mut title = Title {
+            content: text.into(),
+            words: untimed(text),
+            karaoke: Some(Karaoke {
+                visible_words: 2,
+                ..Karaoke::default()
+            }),
+            ..Title::default()
+        };
+        let heard = title
+            .words
+            .iter()
+            .enumerate()
+            .map(|(index, word)| HeardWord {
+                text: title
+                    .content
+                    .chars()
+                    .skip(word.from as usize)
+                    .take((word.to - word.from) as usize)
+                    .collect(),
+                start: ms(100 + index as i64 * 200),
+                end: ms(250 + index as i64 * 200),
+            })
+            .collect::<Vec<_>>();
+        let (words, aligned) = merge_heard_words(&title, &heard);
+        title.words = words;
+        assert_eq!(aligned, 10);
+        let render_states = states(&title, ms(0), ms(2_500).to_len().unwrap());
+        for (from, to, frame) in &render_states {
+            assert!(
+                frame.content.split_whitespace().count() <= 2,
+                "more than two words in state {from:?}..{to:?}: {:?}",
+                frame.content
+            );
+        }
+        let rendered_groups: Vec<_> = render_states
+            .iter()
+            .map(|(_, _, frame)| frame.content.as_str())
+            .filter(|content| !content.is_empty())
+            .collect();
+        assert!(rendered_groups.contains(&"uno dos"));
+        assert!(rendered_groups.contains(&"nueve diez"));
     }
     #[test]
     fn visible_groups_keep_unicode_ranges_and_styling_valid() {
@@ -646,7 +859,7 @@ mod tests {
         assert_eq!(appearance(&title, ms(800)), title);
     }
     #[test]
-    fn karaoke_without_active_word_shows_the_whole_caption_instead_of_a_stale_group() {
+    fn missing_alignment_never_displays_the_whole_caption_as_karaoke() {
         let unaligned = Title {
             content: "Uno dos tres cuatro".into(),
             words: untimed("Uno dos tres cuatro"),
@@ -657,7 +870,7 @@ mod tests {
             ..Title::default()
         };
         let painted = appearance(&unaligned, ms(5_000));
-        assert_eq!(painted.content, unaligned.content);
+        assert!(painted.content.is_empty());
         assert!(painted.karaoke.is_none());
 
         let partial = Title {
@@ -674,8 +887,8 @@ mod tests {
             karaoke: Some(Karaoke::default()),
             ..Title::default()
         };
-        let gap = appearance(&partial, ms(500));
-        assert_eq!(gap.content, partial.content);
+        let gap = appearance(&partial, ms(501));
+        assert!(gap.content.is_empty());
         assert!(gap.karaoke.is_none());
     }
     #[test]

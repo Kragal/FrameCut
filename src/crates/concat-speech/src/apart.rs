@@ -65,22 +65,33 @@ impl concat_worker::Job for TranscribeBatch {
     type Output = Vec<Result<Vec<Segment>, String>>;
 
     fn run(order: BatchOrder, context: &Context<JobStage>) -> Result<Self::Output, Halt> {
-        let dirs = AppDirs { config: order.config, data: order.data };
+        let dirs = AppDirs {
+            config: order.config,
+            data: order.data,
+        };
         let transcriber = Arc::new(Transcriber::new());
         let watch = {
             let transcriber = Arc::clone(&transcriber);
             let flag = context.cancel_handle();
-            std::thread::Builder::new().name("concat transcribe cancel".into()).spawn(move || {
-                while Arc::strong_count(&transcriber) > 1 {
-                    if flag.load(Ordering::Relaxed) { transcriber.cancel(); return; }
-                    std::thread::sleep(Duration::from_millis(100));
-                }
-            }).ok()
+            std::thread::Builder::new()
+                .name("concat transcribe cancel".into())
+                .spawn(move || {
+                    while Arc::strong_count(&transcriber) > 1 {
+                        if flag.load(Ordering::Relaxed) {
+                            transcriber.cancel();
+                            return;
+                        }
+                        std::thread::sleep(Duration::from_millis(100));
+                    }
+                })
+                .ok()
         };
         let report = context.reporter();
         let mut outcomes = Vec::with_capacity(order.requests.len());
         for request in &order.requests {
-            if context.cancelled() { break; }
+            if context.cancelled() {
+                break;
+            }
             let report = Arc::clone(&report);
             match transcriber.transcribe(&dirs, request, move |stage| report(&stage)) {
                 Ok(segments) => outcomes.push(Ok(segments)),
@@ -89,11 +100,19 @@ impl concat_worker::Job for TranscribeBatch {
             }
         }
         drop(transcriber);
-        if let Some(watch) = watch { let _ = watch.join(); }
-        if context.cancelled() { Err(Halt::Cancelled) } else { Ok(outcomes) }
+        if let Some(watch) = watch {
+            let _ = watch.join();
+        }
+        if context.cancelled() {
+            Err(Halt::Cancelled)
+        } else {
+            Ok(outcomes)
+        }
     }
 
-    fn quiet(_last: Option<&JobStage>) -> Duration { Duration::from_secs(15 * 60) }
+    fn quiet(_last: Option<&JobStage>) -> Duration {
+        Duration::from_secs(15 * 60)
+    }
 }
 
 impl concat_worker::Job for Transcribe {
@@ -185,12 +204,26 @@ pub fn transcribe_batch(
     mut progress: impl FnMut(JobStage),
 ) -> Option<Result<Vec<Result<Vec<Segment>, String>>, Halt>> {
     BATCH_CANCEL.store(false, Ordering::Relaxed);
-    let order = BatchOrder { config: dirs.config.clone(), data: dirs.data.clone(), requests: requests.to_vec() };
-    let heard = concat_worker::run::<TranscribeBatch>(program, &order, &Policy::once(), &BATCH_CANCEL, |event| {
-        if let Event::Progress(stage) = event { progress(stage); }
-    })?;
+    let order = BatchOrder {
+        config: dirs.config.clone(),
+        data: dirs.data.clone(),
+        requests: requests.to_vec(),
+    };
+    let heard = concat_worker::run::<TranscribeBatch>(
+        program,
+        &order,
+        &Policy::once(),
+        &BATCH_CANCEL,
+        |event| {
+            if let Event::Progress(stage) = event {
+                progress(stage);
+            }
+        },
+    )?;
     Some(heard.map_err(|halt| match halt {
-        Halt::Failed(why) if why.contains("stopped each time") => Halt::Failed(format!("The transcription stopped unexpectedly. A smaller model may get through: {why}")),
+        Halt::Failed(why) if why.contains("stopped each time") => Halt::Failed(format!(
+            "The transcription stopped unexpectedly. A smaller model may get through: {why}"
+        )),
         other => other,
     }))
 }

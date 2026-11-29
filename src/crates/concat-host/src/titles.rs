@@ -809,7 +809,6 @@ fn placed(model: &Model) -> Vec<Placed<'_>> {
             if let Some(item) = model.items.get(id) {
                 if let Content::Title(title) = &item.content
                     && title.karaoke.as_ref().is_some_and(|k| k.enabled)
-                    && !title.words.is_empty()
                     && concat_doc::captions::supports_karaoke(item)
                 {
                     let offset = item.offset - concat_doc::Tick::ZERO;
@@ -1246,6 +1245,81 @@ mod tests {
         assert_eq!(painted.content, "STRASSE ROT");
         assert_eq!((painted.runs[0].start, painted.runs[0].end), (8, 11));
         assert_eq!(painted.runs[0].color.as_deref(), Some("#ff0000"));
+        let _ = std::fs::remove_dir_all(dirs.data.parent().expect("a scratch root"));
+    }
+
+    #[test]
+    fn karaoke_preview_and_export_placements_share_bounded_word_groups() {
+        let dirs = scratch("karaoke-states");
+        let text = "uno dos tres cuatro";
+        let mut caption = Title {
+            content: text.into(),
+            words: concat_doc::captions::untimed(text),
+            karaoke: Some(concat_doc::captions::Karaoke {
+                visible_words: 2,
+                ..Default::default()
+            }),
+            ..Title::default()
+        };
+        for (word, (start, end)) in
+            caption
+                .words
+                .iter_mut()
+                .zip([(100, 300), (500, 700), (1_400, 1_600), (1_700, 1_900)])
+        {
+            word.start = Some(concat_doc::TickDur::from_millis(start).unwrap());
+            word.end = Some(concat_doc::TickDur::from_millis(end).unwrap());
+            word.acoustic = true;
+        }
+        let mut doc = Doc::new();
+        let id = doc.item(Command::AddTextClip {
+            start: at(0.0),
+            len: Some(long(3.0)),
+            lane: None,
+            above: true,
+            offset_y: None,
+            title: Some(caption),
+        });
+
+        let sequence = || {
+            placed(doc.model())
+                .into_iter()
+                .map(|placed| {
+                    let Content::Title(title) = &placed.item.as_ref().content else {
+                        panic!("a caption title");
+                    };
+                    assert!(title.content.split_whitespace().count() <= 2);
+                    assert_ne!(title.content, text, "whole phrase leaked into karaoke");
+                    (
+                        placed.item.as_ref().start.display_seconds(),
+                        placed.item.as_ref().len.dur().display_seconds(),
+                        title.content.clone(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let preview_states = sequence();
+        let export_states = sequence();
+        assert_eq!(preview_states, export_states);
+        assert!(preview_states.iter().any(|(_, _, text)| text == "uno dos"));
+        assert!(
+            preview_states
+                .iter()
+                .any(|(_, _, text)| text == "tres cuatro")
+        );
+        assert!(preview_states.iter().any(|(_, _, text)| text.is_empty()));
+
+        let titles = Titles::new(&dirs);
+        let exported = titles.clips(doc.model(), 320, 180);
+        let preview = titles.clips_live(doc.model(), 320, 180);
+        let times = |clips: &[TitleClip]| {
+            clips
+                .iter()
+                .map(|title| (title.clip.start, title.clip.duration))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(times(&preview), times(&exported));
+        assert!(exported.iter().all(|title| title.clip_id == id));
         let _ = std::fs::remove_dir_all(dirs.data.parent().expect("a scratch root"));
     }
 

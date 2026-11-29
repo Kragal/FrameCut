@@ -199,7 +199,8 @@ impl CaptionsPane {
                         failed += 1;
                         continue;
                     }
-                    let (words, count) = concat_doc::captions::merge_heard_words(current, &result.words);
+                    let (words, count) =
+                        concat_doc::captions::merge_heard_words(current, &result.words);
                     if count == 0 {
                         failed += 1;
                         continue;
@@ -208,7 +209,10 @@ impl CaptionsPane {
                     title.words = words;
                     commands.push(Command::UpdateClip {
                         item: result.item,
-                        patch: concat_doc::commands::ItemPatch { title: Some(title), ..Default::default() },
+                        patch: concat_doc::commands::ItemPatch {
+                            title: Some(title),
+                            ..Default::default()
+                        },
                     });
                     aligned += 1;
                 }
@@ -972,19 +976,33 @@ impl CaptionsPane {
         let Some(selected) = studio.doc().items.get(selected_id).map(|item| item.lane) else {
             return;
         };
-        let Some(lane) = studio.doc().lanes.get(selected).filter(|lane| lane.captions.is_some()) else {
+        let Some(lane) = studio
+            .doc()
+            .lanes
+            .get(selected)
+            .filter(|lane| lane.captions.is_some())
+        else {
             studio.notify(&t("captions.selectCaptionLane"), true);
             return;
         };
         let mut targets: Vec<(concat_doc::model::ItemId, concat_doc::model::Item)> = match scope {
-            2 => doc_view::on_lane(studio.doc(), selected).map(|(item, item_data)| (item, item_data.clone())).collect(),
-            1 if !studio.selection.is_empty() => studio.selection.iter().filter_map(|id| {
-                let item = doc_view::parse::<concat_doc::model::ItemId>(id)?;
-                let data = doc_view::item(studio.doc(), item)?;
-                studio.doc().lanes.get(data.lane)
-                    .is_some_and(|lane| lane.captions.is_some())
-                    .then(|| (item, data.clone()))
-            }).collect(),
+            2 => doc_view::on_lane(studio.doc(), selected)
+                .map(|(item, item_data)| (item, item_data.clone()))
+                .collect(),
+            1 if !studio.selection.is_empty() => studio
+                .selection
+                .iter()
+                .filter_map(|id| {
+                    let item = doc_view::parse::<concat_doc::model::ItemId>(id)?;
+                    let data = doc_view::item(studio.doc(), item)?;
+                    studio
+                        .doc()
+                        .lanes
+                        .get(data.lane)
+                        .is_some_and(|lane| lane.captions.is_some())
+                        .then(|| (item, data.clone()))
+                })
+                .collect(),
             _ => doc_view::item(studio.doc(), selected_id)
                 .cloned()
                 .map(|item| vec![(selected_id, item)])
@@ -995,36 +1013,68 @@ impl CaptionsPane {
             studio.notify(&t("captions.alignmentNone"), false);
             return;
         }
-        let Some((model, _megabytes)) = installed(&studio.settings.transcribers).get(self.model).map(|model| (model.id.clone(), model.megabytes)) else {
+        let Some((model, _megabytes)) = installed(&studio.settings.transcribers)
+            .get(self.model)
+            .map(|model| (model.id.clone(), model.megabytes))
+        else {
             studio.notify(&t("captions.downloadTranscriberModelFirst"), true);
             return;
         };
-        let language = (!concat_speech::transcribe::english_only(&model)).then(|| self.language.clone()).flatten();
+        let language = (!concat_speech::transcribe::english_only(&model))
+            .then(|| self.language.clone())
+            .flatten();
         let doc = studio.doc().clone();
         let mut jobs = Vec::new();
         for (caption, item) in &targets {
             let start = item.start;
             let end = item.start + item.len;
-            let mut audio: Vec<_> = doc_view::items(&doc).into_iter().filter_map(|(audio_id, audio)| {
-                if audio.start >= end || audio.start + audio.len <= start || !doc_view::has_sound(&doc, audio) { return None; }
-                let overlap_start = audio.start.max(start);
-                let overlap_end = (audio.start + audio.len).min(end);
-                let map = doc_view::time_map(audio)?;
-                let from = doc_view::source_at(map, doc_view::content_at(audio, overlap_start))?;
-                let to = doc_view::source_at(map, doc_view::content_at(audio, overlap_end))?;
-                let media = doc_view::media_of(&doc, audio)?;
-                let stream = match &audio.content { concat_doc::model::Content::Media(cut) => cut.stream, _ => None };
-                Some((audio_id, audio.start, audio.len, from, to, media.path.clone(), stream, audio.clone()))
-            }).collect();
+            let mut audio: Vec<_> = doc_view::items(&doc)
+                .into_iter()
+                .filter_map(|(audio_id, audio)| {
+                    if audio.start >= end
+                        || audio.start + audio.len <= start
+                        || !doc_view::has_sound(&doc, audio)
+                    {
+                        return None;
+                    }
+                    let overlap_start = audio.start.max(start);
+                    let overlap_end = (audio.start + audio.len).min(end);
+                    let map = doc_view::time_map(audio)?;
+                    let from =
+                        doc_view::source_at(map, doc_view::content_at(audio, overlap_start))?;
+                    let to = doc_view::source_at(map, doc_view::content_at(audio, overlap_end))?;
+                    let media = doc_view::media_of(&doc, audio)?;
+                    let stream = match &audio.content {
+                        concat_doc::model::Content::Media(cut) => cut.stream,
+                        _ => None,
+                    };
+                    Some((
+                        audio_id,
+                        audio.start,
+                        audio.len,
+                        from,
+                        to,
+                        media.path.clone(),
+                        stream,
+                        audio.clone(),
+                    ))
+                })
+                .collect();
             audio.sort_by_key(|audio| audio.1);
             for (_, _, _, from, to, path, stream, audio_item) in audio {
                 let low = from.min(to);
                 let high = from.max(to);
                 let duration = (high - low).display_seconds();
-                if duration <= 0.0 { continue; }
+                if duration <= 0.0 {
+                    continue;
+                }
                 let request = concat_speech::transcribe::TranscribeRequest {
-                    path, audio_stream: stream, source_start: low.display_seconds(), window: duration,
-                    model_id: model.clone(), language: language.clone(),
+                    path,
+                    audio_stream: stream,
+                    source_start: low.display_seconds(),
+                    window: duration,
+                    model_id: model.clone(),
+                    language: language.clone(),
                 };
                 jobs.push((*caption, item.clone(), audio_item, request));
             }
@@ -1034,12 +1084,27 @@ impl CaptionsPane {
             studio.notify(&self.message, true);
             return;
         }
-        let requests: Vec<concat_speech::transcribe::TranscribeRequest> = jobs.iter().map(|(_, _, _, request)| request.clone()).collect();
-        let snapshots: std::collections::BTreeMap<concat_doc::model::ItemId, String> = targets.into_iter().filter_map(|(id, item)| {
-            let concat_doc::model::Content::Title(title) = item.content else { return None; };
-            Some((id, title.content))
-        }).collect::<std::collections::BTreeMap<_, _>>();
-        let mapping: Vec<(concat_doc::model::ItemId, concat_doc::model::Item, concat_doc::model::Item)> = jobs.into_iter().map(|(id, caption, audio, _)| (id, caption, audio)).collect();
+        let requests: Vec<concat_speech::transcribe::TranscribeRequest> = jobs
+            .iter()
+            .map(|(_, _, _, request)| request.clone())
+            .collect();
+        let snapshots: std::collections::BTreeMap<concat_doc::model::ItemId, String> = targets
+            .into_iter()
+            .filter_map(|(id, item)| {
+                let concat_doc::model::Content::Title(title) = item.content else {
+                    return None;
+                };
+                Some((id, title.content))
+            })
+            .collect::<std::collections::BTreeMap<_, _>>();
+        let mapping: Vec<(
+            concat_doc::model::ItemId,
+            concat_doc::model::Item,
+            concat_doc::model::Item,
+        )> = jobs
+            .into_iter()
+            .map(|(id, caption, audio, _)| (id, caption, audio))
+            .collect();
         let dirs = studio.host.dirs.clone();
         let transcriber = Arc::clone(&studio.host.transcriber);
         self.running = true;
@@ -1047,7 +1112,10 @@ impl CaptionsPane {
         let epoch = crate::host::project_epoch();
         spawn_long_in_project(
             move || {
-                let mut output: std::collections::BTreeMap<concat_doc::model::ItemId, Vec<concat_doc::captions::HeardWord>> = std::collections::BTreeMap::new();
+                let mut output: std::collections::BTreeMap<
+                    concat_doc::model::ItemId,
+                    Vec<concat_doc::captions::HeardWord>,
+                > = std::collections::BTreeMap::new();
                 let batch = if std::env::var_os("CONCAT_TRANSCRIBE_IN_PROCESS").is_none()
                     && let Ok(program) = std::env::current_exe()
                 {
@@ -1062,44 +1130,71 @@ impl CaptionsPane {
                     None => requests
                         .iter()
                         .map(|request| {
-                            transcriber.transcribe(&dirs, request, |_| {}).map_err(|error| error.to_string())
+                            transcriber
+                                .transcribe(&dirs, request, |_| {})
+                                .map_err(|error| error.to_string())
                         })
                         .collect(),
                 };
                 for (index, result) in results.into_iter().enumerate() {
                     if let Ok(segments) = result {
-                        let Some(request) = requests.get(index) else { continue; };
+                        let Some(request) = requests.get(index) else {
+                            continue;
+                        };
                         for segment in segments {
                             for word in segment.words {
-                                if word.end <= word.start || word.start < 0.0 || word.end > request.window { continue; }
+                                if word.end <= word.start
+                                    || word.start < 0.0
+                                    || word.end > request.window
+                                {
+                                    continue;
+                                }
                                 // Whisper returns seconds relative to this decoded source window.
                                 let low = doc_view::tick(request.source_start);
                                 let source_start = low + doc_view::dur(word.start);
                                 let source_end = low + doc_view::dur(word.end);
-                                let Some((item_id, caption, audio)) = mapping.get(index) else { continue; };
-                                let Some(start_at) = timeline_for_source(audio, source_start) else { continue; };
-                                let Some(end_at) = timeline_for_source(audio, source_end) else { continue; };
+                                let Some((item_id, caption, audio)) = mapping.get(index) else {
+                                    continue;
+                                };
+                                let Some(start_at) = timeline_for_source(audio, source_start)
+                                else {
+                                    continue;
+                                };
+                                let Some(end_at) = timeline_for_source(audio, source_end) else {
+                                    continue;
+                                };
                                 let local = |at: concat_doc::Tick| -> concat_doc::TickDur {
                                     (at - caption.start) + (caption.offset - concat_doc::Tick::ZERO)
                                 };
-                                let (timeline_start, timeline_end) = (start_at.min(end_at), start_at.max(end_at));
+                                let (timeline_start, timeline_end) =
+                                    (start_at.min(end_at), start_at.max(end_at));
                                 let start = local(timeline_start);
                                 let end = local(timeline_end);
-                                if timeline_start < caption.start || timeline_end > caption.start + caption.len || end <= start { continue; }
-                                output.entry(*item_id).or_default().push(concat_doc::captions::HeardWord {
-                                    text: word.text,
-                                    start,
-                                    end,
-                                });
+                                if timeline_start < caption.start
+                                    || timeline_end > caption.start + caption.len
+                                    || end <= start
+                                {
+                                    continue;
+                                }
+                                output.entry(*item_id).or_default().push(
+                                    concat_doc::captions::HeardWord {
+                                        text: word.text,
+                                        start,
+                                        end,
+                                    },
+                                );
                             }
                         }
                     }
                 }
-                snapshots.into_iter().map(|(item, text)| {
-                    let mut words = output.remove(&item).unwrap_or_default();
-                    words.sort_by_key(|word| word.start);
-                    AlignedCaption { item, text, words }
-                }).collect::<Vec<_>>()
+                snapshots
+                    .into_iter()
+                    .map(|(item, text)| {
+                        let mut words = output.remove(&item).unwrap_or_default();
+                        words.sort_by_key(|word| word.start);
+                        AlignedCaption { item, text, words }
+                    })
+                    .collect::<Vec<_>>()
             },
             |studio, _, _, result: Vec<AlignedCaption>| {
                 studio.handle(Msg::Captions(CaptionsMsg::AlignedWords(result)))
@@ -1356,17 +1451,24 @@ fn parse_caption_times(start: &str, end: &str) -> Option<(f64, f64)> {
 }
 
 /// Convert measured source timestamps once into local integer content ticks.
-fn timeline_for_source(item: &concat_doc::model::Item, source: concat_doc::Tick) -> Option<concat_doc::Tick> {
+fn timeline_for_source(
+    item: &concat_doc::model::Item,
+    source: concat_doc::Tick,
+) -> Option<concat_doc::Tick> {
     let map = doc_view::time_map(item)?;
     let first = doc_view::source_at(map, item.offset)?;
     let last = doc_view::source_at(map, item.offset + item.len)?;
     let (mut low, mut high) = (0i64, item.len.get());
     let increasing = last >= first;
-    if (increasing && !(first..=last).contains(&source)) || (!increasing && !(last..=first).contains(&source)) {
+    if (increasing && !(first..=last).contains(&source))
+        || (!increasing && !(last..=first).contains(&source))
+    {
         return None;
     }
     for _ in 0..48 {
-        if low >= high { break; }
+        if low >= high {
+            break;
+        }
         let middle = low + (high - low) / 2;
         let content = item.offset + concat_doc::TickDur::new(middle);
         let at = doc_view::source_at(map, content)?;
