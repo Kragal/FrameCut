@@ -95,6 +95,14 @@ the silence. The corrected parser uses the last consecutive timestamp as
 the next start. The upstream patch also preserves these tokens when
 printing special tokens and flushes realtime output consistently.
 
+The separate `single timestamp ending - skip entire chunk` debug message is
+whisper.cpp's intentional 30-second-window fast-forward: when decoding ends
+with a timestamp but no following text, it treats the rest of that window as
+silence and advances to the next window. It is not a transcription failure
+and is not the consecutive-timestamp pause bug fixed above. Keep this
+upstream behavior; removing the skip would re-decode silent audio and can
+repeat text at chunk boundaries.
+
 This changes the common segment parser for every Whisper model and
 language; no model download, decoding option or application setting changes.
 It does not guarantee exact alignment, remove leading silence from the

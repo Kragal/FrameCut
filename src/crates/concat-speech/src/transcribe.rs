@@ -175,9 +175,10 @@ struct KnownModel {
 
 /// The models the settings panel offers, fastest first.
 ///
-/// All from the official `ggerganov/whisper.cpp` conversions. Nothing bigger
-/// than `small`: `medium` is 1.5 GB and minutes-per-minute on CPU, which is
-/// the opposite of what this feature is for.
+/// All from the official `ggerganov/whisper.cpp` conversions. The Turbo
+/// checkpoint is larger than `small`, but it is specifically distilled for
+/// faster decoding than large-v3 while retaining its multilingual quality.
+/// It remains optional: the smaller models keep working on lower-memory CPUs.
 const KNOWN_MODELS: &[KnownModel] = &[
     KnownModel {
         id: "tiny.en",
@@ -222,9 +223,17 @@ const KNOWN_MODELS: &[KnownModel] = &[
     KnownModel {
         id: "small",
         label: "Small (Multilingual)",
-        blurb: "Best quality offered, any language.",
+        blurb: "Strong accuracy with a practical download size, any language.",
         approx_bytes: 487_601_967,
         sha256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+        english_only: false,
+    },
+    KnownModel {
+        id: "large-v3-turbo",
+        label: "Large v3 Turbo (Multilingual)",
+        blurb: "Highest quality. 1.6 GB download; needs more memory.",
+        approx_bytes: 1_624_555_275,
+        sha256: "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
         english_only: false,
     },
 ];
@@ -1627,6 +1636,19 @@ mod tests {
             assert_eq!(*upstream, model_upstream(model.id));
             assert!(model.approx_bytes > 0);
         }
+    }
+
+    #[test]
+    fn turbo_is_the_verified_multilingual_whisper_cpp_conversion() {
+        let model = known("large-v3-turbo").expect("Turbo is selectable");
+        assert_eq!(model_archive(model.id), "ggml-large-v3-turbo.bin");
+        assert!(!model.english_only);
+        assert_eq!(model.approx_bytes, 1_624_555_275);
+        assert_eq!(
+            model.sha256,
+            "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69"
+        );
+        assert!(model_upstream(model.id).contains(&format!("{UPSTREAM_COMMIT}/")));
     }
 
     #[test]

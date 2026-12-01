@@ -1057,7 +1057,9 @@ impl SettingsPane {
                         name: model.label.clone(),
                         note: model.blurb.clone(),
                         megabytes: model.size_bytes as f32 / 1_000_000.0,
-                        accuracy: if model.id.starts_with("tiny") {
+                        accuracy: if model.id == "large-v3-turbo" {
+                            5
+                        } else if model.id.starts_with("tiny") {
                             2
                         } else if model.id.starts_with("base") {
                             3
