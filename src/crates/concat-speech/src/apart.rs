@@ -29,16 +29,23 @@ use serde::{Deserialize, Serialize};
 use crate::JobStage;
 use crate::transcribe::{Segment, TranscribeRequest, Transcriber};
 
+/// Per-request result from one batch transcription worker.
+pub type BatchOutput = Vec<Result<Vec<Segment>, String>>;
+
 /// The transcription job, as the worker table names it.
 pub struct Transcribe;
 
 /// Several windows in one worker, so long caption tracks load Whisper once.
 pub struct TranscribeBatch;
 
+/// Requests and data paths sent to a batch transcription worker.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct BatchOrder {
+    /// Configuration directory containing the installed speech model.
     pub config: PathBuf,
+    /// Application data directory used by the speech runtime.
     pub data: PathBuf,
+    /// Source windows to transcribe with one loaded model.
     pub requests: Vec<TranscribeRequest>,
 }
 
@@ -62,7 +69,7 @@ impl concat_worker::Job for TranscribeBatch {
     const NAME: &'static str = "transcribe-batch";
     type Request = BatchOrder;
     type Progress = JobStage;
-    type Output = Vec<Result<Vec<Segment>, String>>;
+    type Output = BatchOutput;
 
     fn run(order: BatchOrder, context: &Context<JobStage>) -> Result<Self::Output, Halt> {
         let dirs = AppDirs {
@@ -202,7 +209,7 @@ pub fn transcribe_batch(
     dirs: &AppDirs,
     requests: &[TranscribeRequest],
     mut progress: impl FnMut(JobStage),
-) -> Option<Result<Vec<Result<Vec<Segment>, String>>, Halt>> {
+) -> Option<Result<BatchOutput, Halt>> {
     BATCH_CANCEL.store(false, Ordering::Relaxed);
     let order = BatchOrder {
         config: dirs.config.clone(),
