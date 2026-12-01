@@ -126,8 +126,11 @@ pub fn active_word(title: &Title, at: TickDur) -> Option<usize> {
 /// transcript can be matched to a corrected title without replacing it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HeardWord {
+    /// Recognized transcript token; matching never replaces the saved title text.
     pub text: String,
+    /// Measured start in the title's content time.
     pub start: TickDur,
+    /// Measured exclusive end in the title's content time.
     pub end: TickDur,
 }
 
